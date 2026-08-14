@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# Next.js / Build outputs
+.next/
+**/out/
+**/build/
+**/dist/
+
+# Python
+__pycache__/
+/**/__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# Installers & Executables
+*.msi
+*.exe
+
+# Environment & Secrets
+.env
+.env*.local
+
+# IDE & Editor files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
