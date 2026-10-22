@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { VerificationData, SignerState } from "../types";
+import { useWeb3 } from "../context/Web3Context";
 
 interface GovernancePortalProps {
   verificationResult: VerificationData | null;
@@ -18,15 +19,28 @@ export default function GovernancePortal({
   timelockStatus,
   setTimelockStatus
 }: GovernancePortalProps) {
+  const { account, signer, isConnected, isCorrectNetwork, switchToSepolia, currentNetworkName } = useWeb3();
   const [delayMode, setDelayMode] = useState<"STANDARD" | "INSTANT">("INSTANT");
   const [countdown, setCountdown] = useState<number>(10);
   const [txHash, setTxHash] = useState<string>("");
+  const [isSigningMetaMask, setIsSigningMetaMask] = useState<boolean>(false);
+  const [metaMaskSignError, setMetaMaskSignError] = useState<string | null>(null);
 
-  const signers: SignerState[] = [
+  const baseSigners: SignerState[] = [
     { address: "0x8b32A2981329C1E19d7d4F0c13f640e340F5E890", name: "Signer #1 (Protocol Lead)", role: "Deployer Admin", signed: signatures.includes("0x8b32A2981329C1E19d7d4F0c13f640e340F5E890") },
     { address: "0x3F17b3C5e378A6d2460621A5cE4122d640f098F2", name: "Signer #2 (Security Auditor)", role: "Auditing Firm", signed: signatures.includes("0x3F17b3C5e378A6d2460621A5cE4122d640f098F2") },
     { address: "0x9A88fD71e54911dC023bA45508a8E9e3402431E4", name: "Signer #3 (Community Delegate)", role: "Governance Board", signed: signatures.includes("0x9A88fD71e54911dC023bA45508a8E9e3402431E4") }
   ];
+
+  const signers = [...baseSigners];
+  if (account && !signers.some(s => s.address.toLowerCase() === account.toLowerCase())) {
+    signers.push({
+      address: account,
+      name: "Connected Signer (You)",
+      role: "Sepolia MetaMask Validator",
+      signed: signatures.includes(account)
+    });
+  }
 
   const requiredThreshold = 2;
   const isQuorumReached = signatures.length >= requiredThreshold;
@@ -52,6 +66,31 @@ export default function GovernancePortal({
     setTxHash("0x9e81f72a41d08c52089b3f11a45e7d91a920b72c9103e481df9001b2a95c89f2");
   };
 
+  const handleMetaMaskSign = async (addr: string) => {
+    setMetaMaskSignError(null);
+    if (!signer) {
+      onSignProposal(addr);
+      return;
+    }
+
+    try {
+      setIsSigningMetaMask(true);
+      const manifestHash = verificationResult?.manifest_hash || "0x9e81f72a41d08c52089b3f11a45e7d91";
+      const message = `Cresnex UpgradeProof Safety Manifest Sign-Off\nManifest: ${manifestHash}\nNetwork: Sepolia Testnet (11155111)\nSigner: ${addr}`;
+      await signer.signMessage(message);
+      onSignProposal(addr);
+    } catch (err: any) {
+      console.error("MetaMask sign error:", err);
+      if (err.code === 4001) {
+        setMetaMaskSignError("Signature request rejected in MetaMask.");
+      } else {
+        setMetaMaskSignError(err.message || "Failed to sign message.");
+      }
+    } finally {
+      setIsSigningMetaMask(false);
+    }
+  };
+
   return (
     <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-6">
       {/* Title */}
@@ -72,9 +111,17 @@ export default function GovernancePortal({
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Collect off-chain M-of-N signatures on the Upgrade Safety Manifest hash and queue contract on `TimelockManager.sol`.
+            Collect off-chain M-of-N signatures on the Upgrade Safety Manifest hash and queue contract on `TimelockManager.sol` on Sepolia.
           </p>
         </div>
+
+        {isConnected && (
+          <div className="flex items-center space-x-2">
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${isCorrectNetwork ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}`}>
+              {isCorrectNetwork ? "Sepolia Connected ✓" : `Wrong Net: ${currentNetworkName}`}
+            </span>
+          </div>
+        )}
       </div>
 
       {!isSafe && (
@@ -84,6 +131,13 @@ export default function GovernancePortal({
             <span className="font-bold block text-rose-300">Governance Signing Disabled</span>
             <span>You must run the 8-Point Verification Engine on a verified safe upgrade scenario before multi-sig signing can begin.</span>
           </div>
+        </div>
+      )}
+
+      {metaMaskSignError && (
+        <div className="bg-rose-950/60 border border-rose-500/40 rounded-xl p-3 text-xs text-rose-300 flex items-center justify-between">
+          <span>⚠️ {metaMaskSignError}</span>
+          <button type="button" onClick={() => setMetaMaskSignError(null)} className="text-rose-400 font-bold ml-2">✕</button>
         </div>
       )}
 
@@ -105,33 +159,63 @@ export default function GovernancePortal({
           </div>
 
           <div className="space-y-2.5">
-            {signers.map((s, idx) => (
-              <div
-                key={idx}
-                className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex items-center justify-between"
-              >
-                <div className="space-y-0.5 font-mono text-xs">
-                  <span className="text-slate-400 text-[10px] block uppercase font-bold">{s.name} ({s.role})</span>
-                  <span className="text-slate-200 font-bold">{s.address}</span>
-                </div>
+            {signers.map((s, idx) => {
+              const isUserAccount = account && s.address.toLowerCase() === account.toLowerCase();
+              return (
+                <div
+                  key={idx}
+                  className={`border rounded-xl p-4 flex items-center justify-between transition-all ${
+                    isUserAccount
+                      ? "bg-blue-950/30 border-blue-500/40 shadow-sm"
+                      : "bg-slate-900/80 border-slate-800"
+                  }`}
+                >
+                  <div className="space-y-0.5 font-mono text-xs">
+                    <span className="text-slate-400 text-[10px] block uppercase font-bold flex items-center space-x-1.5">
+                      <span>{s.name} ({s.role})</span>
+                      {isUserAccount && (
+                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                          Your Wallet
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-slate-200 font-bold break-all">{s.address}</span>
+                  </div>
 
-                {s.signed ? (
-                  <span className="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-bold flex items-center space-x-1">
-                    <span>✓</span>
-                    <span>Signed</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onSignProposal(s.address)}
-                    disabled={!isSafe}
-                    className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 disabled:opacity-40"
-                  >
-                    Sign EIP-712
-                  </button>
-                )}
-              </div>
-            ))}
+                  {s.signed ? (
+                    <span className="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-bold flex items-center space-x-1 shrink-0 ml-2">
+                      <span>✓</span>
+                      <span>Signed</span>
+                    </span>
+                  ) : (
+                    <div className="shrink-0 ml-2">
+                      {isUserAccount && isConnected && !isCorrectNetwork ? (
+                        <button
+                          type="button"
+                          onClick={switchToSepolia}
+                          className="px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold hover:bg-amber-500/30 transition-all"
+                        >
+                          Switch to Sepolia
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => (isUserAccount ? handleMetaMaskSign(s.address) : onSignProposal(s.address))}
+                          disabled={!isSafe || isSigningMetaMask}
+                          className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 disabled:opacity-40 flex items-center space-x-1"
+                        >
+                          {isSigningMetaMask && isUserAccount ? (
+                            <span>Signing...</span>
+                          ) : (
+                            <span>{isUserAccount ? "Sign via MetaMask" : "Sign EIP-712"}</span>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -159,56 +243,62 @@ export default function GovernancePortal({
                     delayMode === "STANDARD" ? "bg-blue-500/20 text-blue-300 border border-blue-500/40" : "text-slate-400"
                   }`}
                 >
-                  🔒 48-Hour Production
+                  🛡️ 48h Production
                 </button>
               </div>
             </div>
 
+            {/* Timelock Scheduling Status */}
             {timelockStatus === "IDLE" && (
-              <button
-                type="button"
-                onClick={handleScheduleTimelock}
-                disabled={!isQuorumReached || !isSafe}
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white font-extrabold text-xs shadow-lg shadow-amber-600/20 transition-all disabled:opacity-40"
-              >
-                Schedule Proposal on TimelockManager.sol ({delayMode === "INSTANT" ? "10s Delay" : "48h Delay"})
-              </button>
+              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-center space-y-3">
+                <p className="text-xs text-slate-400">
+                  {isQuorumReached
+                    ? "Quorum reached! You can now queue the upgrade into TimelockManager.sol."
+                    : `Threshold requires ${requiredThreshold} signatures before scheduling timelock.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleScheduleTimelock}
+                  disabled={!isQuorumReached}
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white text-xs font-bold transition-all disabled:opacity-40 shadow-lg shadow-amber-500/10"
+                >
+                  Queue Timelock Operation
+                </button>
+              </div>
             )}
 
             {timelockStatus === "TIMELOCK_SCHEDULED" && (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs space-y-2 text-center">
-                  <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest block">
-                    TIMELOCK COUNTDOWN REMAINING:
-                  </span>
-                  <div className="text-3xl font-mono font-extrabold text-amber-300 animate-pulse">
-                    {countdown > 0 ? `${countdown}s` : "0s (COOL-OFF PASSED)"}
-                  </div>
-                  <p className="text-[11px] text-amber-400">
-                    {countdown > 0 ? "Cool-off timelock delay active." : "Timelock cool-off window complete! Ready to execute upgrade."}
-                  </p>
+              <div className="p-4 rounded-xl bg-amber-950/20 border border-amber-500/30 text-center space-y-3">
+                <span className="text-[11px] text-amber-400 font-bold block uppercase tracking-wider">
+                  Timelock Delay Active
+                </span>
+                <div className="font-mono text-3xl font-extrabold text-amber-300">
+                  {countdown > 0 ? `${countdown}s` : "0s (Ready)"}
                 </div>
-
+                <p className="text-[11px] text-slate-400">
+                  {countdown > 0
+                    ? "Waiting for delay period to elapse before upgrade execution."
+                    : "Delay period elapsed! Authorized to execute on proxy."}
+                </p>
                 <button
                   type="button"
                   onClick={handleExecuteUpgrade}
                   disabled={countdown > 0}
-                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-500 hover:from-emerald-500 hover:to-cyan-400 text-white font-extrabold text-xs shadow-xl shadow-emerald-600/25 transition-all disabled:opacity-40"
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold transition-all disabled:opacity-40 shadow-lg shadow-purple-600/20"
                 >
-                  ⚡ Execute Upgrade on UpgradeGate.executeUpgrade()
+                  Execute Proxy Upgrade
                 </button>
               </div>
             )}
 
             {timelockStatus === "UPGRADE_EXECUTED" && (
-              <div className="p-5 rounded-xl bg-emerald-950/40 border border-emerald-500/50 text-emerald-200 text-xs space-y-2 text-center font-mono">
-                <div className="text-3xl">🎉</div>
-                <div className="font-extrabold text-sm text-emerald-300">Proxy Upgrade Executed On-Chain!</div>
-                <p className="text-[11px] text-emerald-400">
-                  Target ERC-1967 Proxy implementation pointer successfully updated to MockVaultV2.
-                </p>
-                <div className="pt-2 border-t border-emerald-800 text-[10px] text-cyan-300 truncate">
-                  Tx Hash: {txHash}
+              <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40 text-center space-y-2">
+                <div className="text-2xl">🎉</div>
+                <span className="text-xs font-bold text-emerald-400 block">
+                  Upgrade Executed Successfully on Proxy!
+                </span>
+                <div className="font-mono text-[10px] text-slate-400 break-all bg-slate-950/60 p-2 rounded-lg border border-slate-800">
+                  Tx: {txHash}
                 </div>
               </div>
             )}

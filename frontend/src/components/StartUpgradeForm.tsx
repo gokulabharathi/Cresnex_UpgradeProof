@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useWeb3 } from "../context/Web3Context";
 
 interface StartUpgradeFormProps {
   proxyAddress: string;
@@ -27,6 +28,7 @@ export default function StartUpgradeForm({
   onAnalyze,
   isVerifying
 }: StartUpgradeFormProps) {
+  const { account, isConnected, isCorrectNetwork, currentNetworkName, switchToSepolia } = useWeb3();
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const handleCopy = (text: string, field: string) => {
@@ -175,6 +177,25 @@ export default function StartUpgradeForm({
               </svg>
             </div>
           </div>
+          {/* Web3 Network Validation Subtext */}
+          {isConnected && (
+            <div className="text-[11px] pt-1 flex items-center justify-between">
+              {isCorrectNetwork ? (
+                <span className="text-emerald-400 flex items-center space-x-1">
+                  <span>✓</span>
+                  <span>MetaMask synced to Sepolia (11155111)</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={switchToSepolia}
+                  className="text-amber-400 hover:text-amber-300 font-semibold underline flex items-center space-x-1"
+                >
+                  <span>⚠️ MetaMask on {currentNetworkName}. Switch to Sepolia</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

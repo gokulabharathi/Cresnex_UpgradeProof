@@ -33,6 +33,7 @@ import AuditReportModal from "../components/AuditReportModal";
 import ContractExplorerModal from "../components/ContractExplorerModal";
 import SettingsModal from "../components/SettingsModal";
 import DocumentationModal from "../components/DocumentationModal";
+import NetworkValidationBanner from "../components/NetworkValidationBanner";
 
 export default function Dashboard() {
   // Navigation & View Mode
@@ -210,6 +211,9 @@ export default function Dashboard() {
           onOpenExplorer={() => setIsExplorerModalOpen(true)}
           onOpenDocs={() => setIsDocsModalOpen(true)}
         />
+
+        {/* Network Validation Warning Banner */}
+        <NetworkValidationBanner />
 
         {/* Mode Switcher Bar */}
         <div className="bg-[#090d16] border-b border-slate-800/80 px-6 py-2 flex items-center justify-between">

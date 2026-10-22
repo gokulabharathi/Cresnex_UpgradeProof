@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ScenarioType } from "../types";
+import { useWeb3 } from "../context/Web3Context";
 
 interface NavbarProps {
   activeScenario: ScenarioType;
@@ -20,17 +21,20 @@ export default function Navbar({
   onOpenReportModal,
   backendOnline,
   selectedNetwork,
-  setSelectedNetwork
+  setSelectedNetwork,
 }: NavbarProps) {
-  const [walletConnected, setWalletConnected] = useState(false);
-  const [activeAccount, setActiveAccount] = useState("0x8b32A2981329C1E19d7d4F0c13f640e340F5E890");
-  const [showAccountDropdown, setShowAccountDropdown] = useState(false);
+  const {
+    account,
+    balance,
+    isConnected,
+    isConnecting,
+    isCorrectNetwork,
+    connectWallet,
+    disconnectWallet,
+    switchToSepolia,
+  } = useWeb3();
 
-  const mockAccounts = [
-    { name: "Signer #1 (Deployer)", addr: "0x8b32A2981329C1E19d7d4F0c13f640e340F5E890", role: "Multi-Sig Owner" },
-    { name: "Signer #2 (Auditor)", addr: "0x3F17b3C5e378A6d2460621A5cE4122d640f098F2", role: "Security Board" },
-    { name: "Signer #3 (Timelock)", addr: "0x9A88fD71e54911dC023bA45508a8E9e3402431E4", role: "Timelock Admin" }
-  ];
+  const [showAccountDropdown, setShowAccountDropdown] = useState(false);
 
   return (
     <header className="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-50 px-4 md:px-8 py-3.5 flex flex-col md:flex-row items-center justify-between gap-4">
@@ -63,8 +67,14 @@ export default function Navbar({
 
         {/* Backend Online Pill */}
         <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-800 text-[11px] font-medium text-slate-300">
-          <span className={`h-2 w-2 rounded-full ${backendOnline ? "bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" : "bg-amber-400"}`}></span>
-          <span>{backendOnline ? "API Engine: Online (FastAPI)" : "API: Demo Simulation"}</span>
+          <span
+            className={`h-2 w-2 rounded-full ${
+              backendOnline
+                ? "bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+                : "bg-amber-400"
+            }`}
+          ></span>
+          <span>{backendOnline ? "API Engine: Online" : "API: Demo Simulation"}</span>
         </div>
       </div>
 
@@ -77,10 +87,10 @@ export default function Navbar({
             onChange={(e) => setSelectedNetwork(e.target.value)}
             className="bg-slate-900 border border-slate-800 text-slate-200 text-xs font-semibold rounded-xl px-3 py-2 outline-none focus:border-blue-500 transition-all cursor-pointer"
           >
+            <option value="Sepolia Testnet">💎 Sepolia Testnet</option>
             <option value="Ethereum Mainnet">🌐 Ethereum Mainnet</option>
             <option value="Arbitrum One">⚡ Arbitrum One</option>
             <option value="Base Mainnet">🔵 Base Mainnet</option>
-            <option value="Anvil Localhost">🛠️ Anvil Localhost (31337)</option>
           </select>
         </div>
 
@@ -134,16 +144,24 @@ export default function Navbar({
           <span>Audit Report</span>
         </button>
 
-        {/* Connect Wallet */}
+        {/* Connect Wallet with MetaMask */}
         <div className="relative">
-          {walletConnected ? (
+          {isConnected && account ? (
             <button
               type="button"
               onClick={() => setShowAccountDropdown(!showAccountDropdown)}
-              className="px-3.5 py-2 rounded-xl bg-blue-600/20 border border-blue-500/50 text-blue-300 font-mono text-xs font-bold transition-all flex items-center space-x-2 shadow-md shadow-blue-500/10"
+              className={`px-3.5 py-2 rounded-xl border font-mono text-xs font-bold transition-all flex items-center space-x-2 shadow-md ${
+                isCorrectNetwork
+                  ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
+                  : "bg-rose-950/40 border-rose-500/50 text-rose-300"
+              }`}
             >
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping"></span>
-              <span>{`${activeAccount.substring(0, 6)}...${activeAccount.substring(38)}`}</span>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isCorrectNetwork ? "bg-emerald-400 animate-pulse" : "bg-rose-400 animate-ping"
+                }`}
+              ></span>
+              <span>{`${account.substring(0, 6)}...${account.substring(account.length - 4)}`}</span>
               <svg className="w-3.5 h-3.5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
@@ -151,48 +169,64 @@ export default function Navbar({
           ) : (
             <button
               type="button"
-              onClick={() => setWalletConnected(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-blue-600/20 transition-all flex items-center space-x-1.5"
+              onClick={connectWallet}
+              disabled={isConnecting}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-xs shadow-lg shadow-orange-500/20 transition-all flex items-center space-x-1.5 disabled:opacity-50"
             >
-              <svg className="w-4 h-4 text-cyan-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-              <span>Connect Wallet</span>
+              {isConnecting ? (
+                <span>Connecting...</span>
+              ) : (
+                <>
+                  <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M21.1 2.3l-8.6 6.4 1.6-3.8-8.8-2.6L2.9 8.7l1.6 3.8-2.2 4.9 3.5 1.5 2.5 4.3 4.2-2.1 4.2 2.1 2.5-4.3 3.5-1.5-2.2-4.9 1.6-3.8-8.8 2.6 1.6 3.8-8.6-6.4 10.5-1.1 10.5 1.1z" />
+                  </svg>
+                  <span>Connect MetaMask</span>
+                </>
+              )}
             </button>
           )}
 
           {/* Account Dropdown */}
-          {showAccountDropdown && (
-            <div className="absolute right-0 mt-2 w-64 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl p-2 z-50 font-sans space-y-1">
-              <div className="px-3 py-1.5 text-[10px] uppercase tracking-wider font-bold text-slate-400 border-b border-slate-800">
-                Switch Multi-Sig Role
+          {showAccountDropdown && isConnected && account && (
+            <div className="absolute right-0 mt-2 w-72 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl p-3 z-50 font-sans space-y-2">
+              <div className="px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-slate-400 border-b border-slate-800 flex justify-between items-center">
+                <span>Wallet Info</span>
+                <span className={isCorrectNetwork ? "text-emerald-400" : "text-rose-400"}>
+                  {isCorrectNetwork ? "Sepolia (Valid)" : "Wrong Network"}
+                </span>
               </div>
-              {mockAccounts.map((acc, idx) => (
+
+              <div className="p-2 bg-slate-950/80 rounded-lg border border-slate-800/80">
+                <span className="text-[10px] text-slate-500 block">Address</span>
+                <span className="text-xs font-mono text-blue-300 break-all select-all">{account}</span>
+                {balance && (
+                  <span className="text-[11px] text-slate-300 block mt-1 font-semibold">
+                    Balance: {balance} ETH
+                  </span>
+                )}
+              </div>
+
+              {!isCorrectNetwork && (
                 <button
-                  key={idx}
                   type="button"
-                  onClick={() => {
-                    setActiveAccount(acc.addr);
+                  onClick={async () => {
+                    await switchToSepolia();
                     setShowAccountDropdown(false);
                   }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex flex-col transition-all ${
-                    activeAccount === acc.addr
-                      ? "bg-blue-600/20 border border-blue-500/40 text-blue-300"
-                      : "hover:bg-slate-800 text-slate-300"
-                  }`}
+                  className="w-full py-1.5 px-3 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-bold transition-all text-center"
                 >
-                  <span className="font-bold text-white">{acc.name}</span>
-                  <span className="text-[10px] text-slate-400 font-mono">{acc.addr.substring(0, 10)}...</span>
+                  Switch to Sepolia (11155111)
                 </button>
-              ))}
+              )}
+
               <div className="pt-1 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
-                    setWalletConnected(false);
+                    disconnectWallet();
                     setShowAccountDropdown(false);
                   }}
-                  className="w-full px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-all text-left"
+                  className="w-full px-2 py-1.5 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-all text-left"
                 >
                   Disconnect Wallet
                 </button>
