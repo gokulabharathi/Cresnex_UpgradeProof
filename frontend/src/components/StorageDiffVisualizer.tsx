@@ -19,7 +19,14 @@ export default function StorageDiffVisualizer({
   const [viewMode, setViewMode] = useState<"MATRIX" | "JSON">("MATRIX");
   const [slotFilter, setSlotFilter] = useState<"ALL" | "COLLISIONS" | "APPENDED">("ALL");
 
-  const hasCollisions = storageResult && storageResult.collisions.length > 0;
+  const isSafe = storageResult ? storageResult.is_safe : activeScenario !== "UNSAFE";
+  const hasCollisions = storageResult
+    ? storageResult.collisions.length > 0 || storageResult.removed.length > 0
+    : activeScenario === "UNSAFE";
+
+  const collisionLabels = new Set((storageResult?.collisions || []).map((c) => c.label));
+  const appendedLabels = new Set((storageResult?.appended || []).map((a) => a.label));
+  const v1Map = new Map(v1Storage.map((s) => [s.label, s]));
 
   return (
     <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-6">
@@ -30,12 +37,12 @@ export default function StorageDiffVisualizer({
             <h2 className="text-lg font-bold text-slate-100">Visual Storage Slot Comparison Matrix</h2>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                activeScenario === "SAFE"
+                isSafe
                   ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
                   : "bg-rose-500/20 text-rose-400 border-rose-500/30"
               }`}
             >
-              {activeScenario === "SAFE" ? "Layout Preserved (Safe)" : "Slot Collision Detected (Unsafe)"}
+              {isSafe ? "Layout Preserved (Safe)" : "Slot Collision Detected (Unsafe)"}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
@@ -74,6 +81,16 @@ export default function StorageDiffVisualizer({
             <p>
               Modifying existing variable slot order or inserting new state variables before legacy slots causes catastrophic state corruption when existing contract storage is read by V2.
             </p>
+            {storageResult && (storageResult.collisions.length > 0 || storageResult.removed.length > 0) && (
+              <ul className="pt-1 space-y-0.5 text-[11px] text-rose-300 font-mono">
+                {storageResult.collisions.map((c, idx) => (
+                  <li key={`col-${idx}`}>• {c.issue}</li>
+                ))}
+                {storageResult.removed.map((r, idx) => (
+                  <li key={`rem-${idx}`}>• {r.issue}</li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -85,7 +102,7 @@ export default function StorageDiffVisualizer({
             <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-2.5">
               <span className="text-xs font-bold text-slate-200">Implementation V1 Layout</span>
               <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/50 px-2 py-0.5 rounded border border-cyan-800">
-                5 State Variables
+                {v1Storage.length} State Variables
               </span>
             </div>
 
@@ -111,17 +128,30 @@ export default function StorageDiffVisualizer({
           <div className="space-y-3">
             <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-2.5">
               <span className="text-xs font-bold text-slate-200">Target V2 Upgrade Layout</span>
-              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-800">
-                {activeScenario === "SAFE" ? "Clean Gap Shift" : "Shift Collision"}
+              <span
+                className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+                  isSafe
+                    ? "text-emerald-400 bg-emerald-950/50 border-emerald-800"
+                    : "text-rose-400 bg-rose-950/50 border-rose-800"
+                }`}
+              >
+                {isSafe ? "Layout Compatible" : "Shift / Collision"}
               </span>
             </div>
 
             <div className="space-y-2">
               {v2Storage.map((slot, i) => {
-                const isCollision = activeScenario === "UNSAFE" && slot.label === "yieldRate";
-                const isShifted = activeScenario === "UNSAFE" && slot.label !== "yieldRate";
-                const isAppended = activeScenario === "SAFE" && (slot.label === "yieldRate" || slot.label === "treasury");
-                const isGapAdjusted = slot.label === "__gap";
+                const v1Match = v1Map.get(slot.label);
+                const isGapAdjusted = slot.label.includes("__gap") && v1Match && v1Match.slot !== slot.slot;
+                const isShifted =
+                  !slot.label.includes("__gap") &&
+                  ((v1Match && (v1Match.slot !== slot.slot || v1Match.offset !== slot.offset)) ||
+                    (collisionLabels.has(slot.label) && Boolean(v1Match)));
+                const isCollision =
+                  collisionLabels.has(slot.label) && !v1Match;
+                const isAppended =
+                  appendedLabels.has(slot.label) ||
+                  (!storageResult && activeScenario === "SAFE" && !v1Match && !slot.label.includes("__gap"));
 
                 if (slotFilter === "COLLISIONS" && !isCollision && !isShifted) return null;
                 if (slotFilter === "APPENDED" && !isAppended) return null;

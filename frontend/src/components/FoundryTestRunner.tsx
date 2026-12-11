@@ -6,11 +6,13 @@ import { VerificationData, ScenarioType } from "../types";
 interface FoundryTestRunnerProps {
   verificationResult: VerificationData | null;
   activeScenario: ScenarioType;
+  onRunVerification?: () => void;
 }
 
 export default function FoundryTestRunner({
   verificationResult,
-  activeScenario
+  activeScenario,
+  onRunVerification
 }: FoundryTestRunnerProps) {
   const [isRunningTests, setIsRunningTests] = useState(false);
   const isUnsafe = activeScenario === "UNSAFE";
@@ -35,9 +37,12 @@ export default function FoundryTestRunner({
 
   const handleRunFoundrySuite = () => {
     setIsRunningTests(true);
+    if (onRunVerification) {
+      onRunVerification();
+    }
     setTimeout(() => {
       setIsRunningTests(false);
-    }, 1500);
+    }, 1000);
   };
 
   return (
@@ -54,7 +59,9 @@ export default function FoundryTestRunner({
                   : "bg-rose-500/20 text-rose-400 border-rose-500/30"
               }`}
             >
-              {foundryData.passed ? "5 / 5 Passed" : `${foundryData.tests_failed} / 5 Failed`}
+              {foundryData.passed
+                ? `${foundryData.tests_passed} / ${foundryData.tests_run} Passed`
+                : `${foundryData.tests_failed} / ${foundryData.tests_run} Failed`}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">

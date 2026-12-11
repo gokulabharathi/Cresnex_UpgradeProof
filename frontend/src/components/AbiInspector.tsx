@@ -1,18 +1,33 @@
 "use client";
 
 import React, { useState } from "react";
-import { ABIItem, ScenarioType } from "../types";
+import { ABIItem, ABICompatibilityResult, ScenarioType } from "../types";
 import { ethers } from "ethers";
 
 interface AbiInspectorProps {
   v1Abi: ABIItem[];
   v2Abi: ABIItem[];
+  abiResult?: ABICompatibilityResult;
   activeScenario: ScenarioType;
+}
+
+function getSignature(fn: ABIItem): string {
+  return `${fn.name}(${(fn.inputs || []).map((i) => i.type).join(",")})`;
+}
+
+function getSelector(fn: ABIItem): string {
+  if (fn.selector) return fn.selector;
+  try {
+    return ethers.keccak256(ethers.toUtf8Bytes(getSignature(fn))).substring(0, 10);
+  } catch {
+    return "0x00000000";
+  }
 }
 
 export default function AbiInspector({
   v1Abi,
   v2Abi,
+  abiResult,
   activeScenario
 }: AbiInspectorProps) {
   const [customFunctionSig, setCustomFunctionSig] = useState("transfer(address,uint256)");
@@ -24,12 +39,15 @@ export default function AbiInspector({
       if (!sig.trim()) return;
       const hash = ethers.keccak256(ethers.toUtf8Bytes(sig.trim()));
       setCalculatedSelector(hash.substring(0, 10));
-    } catch (e) {
+    } catch {
       setCalculatedSelector("Invalid Signature Syntax");
     }
   };
 
-  const isUnsafe = activeScenario === "UNSAFE";
+  const isSafe = abiResult ? abiResult.is_safe : activeScenario !== "UNSAFE";
+  const removedList = abiResult?.removed_functions || [];
+  const addedSigs = new Set((abiResult?.added_functions || []).map((a) => a.signature));
+  const v1Sigs = new Set(v1Abi.map(getSignature));
 
   return (
     <div className="glass-card rounded-2xl p-6 border border-slate-800 space-y-6">
@@ -40,12 +58,14 @@ export default function AbiInspector({
             <h2 className="text-lg font-bold text-slate-100">4-Byte Function Selector & Interface Inspector</h2>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                !isUnsafe
+                isSafe
                   ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
                   : "bg-rose-500/20 text-rose-400 border-rose-500/30"
               }`}
             >
-              {!isUnsafe ? "100% Backwards Compatible" : "3 Breaking Function Drops"}
+              {isSafe
+                ? "100% Backwards Compatible"
+                : `${removedList.length || 3} Breaking Function Drop(s)`}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
@@ -84,7 +104,7 @@ export default function AbiInspector({
         <div className="space-y-3">
           <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-2.5">
             <span className="text-xs font-bold text-slate-200">V1 Implementation Interface</span>
-            <span className="text-[10px] text-slate-400 font-mono">5 Selectors</span>
+            <span className="text-[10px] text-slate-400 font-mono">{v1Abi.length} Selectors</span>
           </div>
 
           <div className="space-y-2 font-mono text-xs">
@@ -92,10 +112,10 @@ export default function AbiInspector({
               <div key={idx} className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
                 <div>
                   <span className="text-cyan-400 font-bold">{fn.name}</span>
-                  <span className="text-slate-400">{`(${fn.inputs.map((i) => i.type).join(",")})`}</span>
+                  <span className="text-slate-400">{`(${(fn.inputs || []).map((i) => i.type).join(",")})`}</span>
                 </div>
                 <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold">
-                  {fn.selector || "0x" + idx + "ab12cd"}
+                  {getSelector(fn)}
                 </span>
               </div>
             ))}
@@ -106,77 +126,63 @@ export default function AbiInspector({
         <div className="space-y-3">
           <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-2.5">
             <span className="text-xs font-bold text-slate-200">Target V2 Interface Diffs</span>
-            <span className="text-[10px] text-emerald-400 font-mono">
-              {!isUnsafe ? "+2 New Selectors" : "-3 Dropped Selectors"}
+            <span className={`text-[10px] font-mono ${isSafe ? "text-emerald-400" : "text-rose-400"}`}>
+              {isSafe
+                ? `+${abiResult?.added_functions.length ?? 2} New Selectors`
+                : `-${removedList.length} Dropped Selectors`}
             </span>
           </div>
 
           <div className="space-y-2 font-mono text-xs">
-            {!isUnsafe ? (
-              v2Abi.map((fn, idx) => {
-                const isNew = fn.name === "reinitializeV2" || fn.name === "setYieldRate";
-                return (
-                  <div
-                    key={idx}
-                    className={`rounded-xl p-3.5 flex items-center justify-between border ${
-                      isNew ? "bg-emerald-950/30 border-emerald-500/60 text-emerald-200" : "bg-slate-900/80 border-slate-800 text-slate-300"
-                    }`}
-                  >
-                    <div>
-                      <span className="font-bold">{fn.name}</span>
-                      <span className="text-slate-400">{`(${fn.inputs.map((i) => i.type).join(",")})`}</span>
-                    </div>
-
-                    <div className="flex items-center space-x-2">
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]">
-                        {fn.selector || "0x" + idx + "ef91ab"}
-                      </span>
-                      {isNew ? (
-                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/40">
-                          NEW ADDED
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">
-                          PRESERVED
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="space-y-2">
-                <div className="bg-rose-950/40 border border-rose-500/70 rounded-xl p-3.5 flex items-center justify-between text-rose-200">
-                  <div>
-                    <span className="font-bold text-white">deposit()</span>
-                    <span className="text-rose-400 text-[11px] block">[0xd0e30db0]</span>
-                  </div>
-                  <span className="px-2.5 py-1 rounded bg-rose-500 text-white text-[10px] font-extrabold uppercase">
-                    DROPPED (BREAKING CHANGE)
-                  </span>
+            {removedList.map((rem, idx) => (
+              <div
+                key={`rem-${idx}`}
+                className="bg-rose-950/40 border border-rose-500/70 rounded-xl p-3.5 flex items-center justify-between text-rose-200"
+              >
+                <div>
+                  <span className="font-bold text-white">{rem.signature}</span>
+                  <span className="text-rose-400 text-[11px] block">[{rem.selector}]</span>
                 </div>
-
-                <div className="bg-rose-950/40 border border-rose-500/70 rounded-xl p-3.5 flex items-center justify-between text-rose-200">
-                  <div>
-                    <span className="font-bold text-white">withdraw(uint256)</span>
-                    <span className="text-rose-400 text-[11px] block">[0x2e1a7d4d]</span>
-                  </div>
-                  <span className="px-2.5 py-1 rounded bg-rose-500 text-white text-[10px] font-extrabold uppercase">
-                    DROPPED (BREAKING CHANGE)
-                  </span>
-                </div>
-
-                <div className="bg-rose-950/40 border border-rose-500/70 rounded-xl p-3.5 flex items-center justify-between text-rose-200">
-                  <div>
-                    <span className="font-bold text-white">totalVaultDeposits()</span>
-                    <span className="text-rose-400 text-[11px] block">[0x6f91ac86]</span>
-                  </div>
-                  <span className="px-2.5 py-1 rounded bg-rose-500 text-white text-[10px] font-extrabold uppercase">
-                    DROPPED (BREAKING CHANGE)
-                  </span>
-                </div>
+                <span className="px-2.5 py-1 rounded bg-rose-500 text-white text-[10px] font-extrabold uppercase">
+                  DROPPED (BREAKING CHANGE)
+                </span>
               </div>
-            )}
+            ))}
+
+            {v2Abi.map((fn, idx) => {
+              const sig = getSignature(fn);
+              const isNew = addedSigs.size > 0 ? addedSigs.has(sig) : !v1Sigs.has(sig);
+              return (
+                <div
+                  key={`v2-${idx}`}
+                  className={`rounded-xl p-3.5 flex items-center justify-between border ${
+                    isNew
+                      ? "bg-emerald-950/30 border-emerald-500/60 text-emerald-200"
+                      : "bg-slate-900/80 border-slate-800 text-slate-300"
+                  }`}
+                >
+                  <div>
+                    <span className="font-bold">{fn.name}</span>
+                    <span className="text-slate-400">{`(${(fn.inputs || []).map((i) => i.type).join(",")})`}</span>
+                  </div>
+
+                  <div className="flex items-center space-x-2">
+                    <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]">
+                      {getSelector(fn)}
+                    </span>
+                    {isNew ? (
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/40">
+                        NEW ADDED
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">
+                        PRESERVED
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

@@ -10,7 +10,10 @@ import {
   V2_SAFE_ABI_PRESET,
   V2_UNSAFE_ABI_PRESET,
   SAFE_VERIFICATION_RESULT,
-  UNSAFE_VERIFICATION_RESULT
+  UNSAFE_VERIFICATION_RESULT,
+  CODE_SNIPPET_V1,
+  CODE_SNIPPET_V2_SAFE,
+  CODE_SNIPPET_V2_UNSAFE
 } from "../data/mockData";
 
 import Sidebar from "../components/Sidebar";
@@ -51,9 +54,12 @@ export default function Dashboard() {
   const [v1Address, setV1Address] = useState<string>("0x8b32A2981329C1E19d7d4F0c13f640e340F5E890");
   const [v2Address, setV2Address] = useState<string>("0x3F17b3C5e378A6d2460621A5cE4122d640f098F2");
 
+  const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [verificationResult, setVerificationResult] = useState<VerificationData | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
+  const [proposalId, setProposalId] = useState<string | null>(null);
 
   // Multi-sig and Governance State
   const [signatures, setSignatures] = useState<string[]>([]);
@@ -66,75 +72,149 @@ export default function Dashboard() {
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [isDocsModalOpen, setIsDocsModalOpen] = useState<boolean>(false);
 
-  // Custom Contract Code State
+  // Custom Contract Code & Parsed State
   const [v1ContractName, setV1ContractName] = useState("MockVaultV1.sol");
   const [v2ContractName, setV2ContractName] = useState("MockVaultV2.sol");
+  const [customV1Code, setCustomV1Code] = useState<string>(CODE_SNIPPET_V1);
+  const [customV2Code, setCustomV2Code] = useState<string>(CODE_SNIPPET_V2_SAFE);
+  const [parsedV1Storage, setParsedV1Storage] = useState<StorageItem[] | null>(null);
+  const [parsedV2Storage, setParsedV2Storage] = useState<StorageItem[] | null>(null);
+  const [parsedV1Abi, setParsedV1Abi] = useState<ABIItem[] | null>(null);
+  const [parsedV2Abi, setParsedV2Abi] = useState<ABIItem[] | null>(null);
 
   // Check if FastAPI backend is online on mount
   useEffect(() => {
-    fetch("http://localhost:8000/")
+    fetch(`${API_BASE}/`)
       .then((res) => {
         if (res.ok) setBackendOnline(true);
       })
       .catch(() => setBackendOnline(false));
-  }, []);
+  }, [API_BASE]);
 
-  // Update layout presets when scenario changes
-  const v1Storage: StorageItem[] = V1_STORAGE_PRESET;
-  const v2Storage: StorageItem[] = activeScenario === "SAFE" ? V2_SAFE_STORAGE_PRESET : V2_UNSAFE_STORAGE_PRESET;
-  const v1Abi: ABIItem[] = V1_ABI_PRESET;
-  const v2Abi: ABIItem[] = activeScenario === "SAFE" ? V2_SAFE_ABI_PRESET : V2_UNSAFE_ABI_PRESET;
+  // Active layouts & ABIs (dynamic parsed results take precedence in CUSTOM mode or when returned by backend)
+  const v1Storage: StorageItem[] =
+    activeScenario === "CUSTOM" && parsedV1Storage ? parsedV1Storage : V1_STORAGE_PRESET;
+  const v2Storage: StorageItem[] =
+    activeScenario === "CUSTOM" && parsedV2Storage
+      ? parsedV2Storage
+      : activeScenario === "SAFE"
+      ? V2_SAFE_STORAGE_PRESET
+      : V2_UNSAFE_STORAGE_PRESET;
+  const v1Abi: ABIItem[] =
+    activeScenario === "CUSTOM" && parsedV1Abi ? parsedV1Abi : V1_ABI_PRESET;
+  const v2Abi: ABIItem[] =
+    activeScenario === "CUSTOM" && parsedV2Abi
+      ? parsedV2Abi
+      : activeScenario === "SAFE"
+      ? V2_SAFE_ABI_PRESET
+      : V2_UNSAFE_ABI_PRESET;
 
   // Run Verification Engine
-  const handleRunVerification = async () => {
+  const handleRunVerification = async (
+    overrideScenario?: ScenarioType,
+    overrideV1Code?: string,
+    overrideV2Code?: string
+  ) => {
+    const scenario = overrideScenario ?? activeScenario;
     setIsVerifying(true);
     setViewMode("ANALYSIS");
+    setSignatures([]);
+    setTimelockStatus("IDLE");
 
-    if (backendOnline) {
-      try {
-        const payload = {
-          title: "Proxy Upgrade Verification",
-          description: "Automated 8-point proxy upgrade inspection",
-          proxy_address: proxyAddress,
-          v1_contract_name: v1ContractName,
-          v2_contract_name: v2ContractName,
-          v1_code: "contract V1 {}",
-          v2_code: "contract V2 {}",
-          v1_storage_layout: v1Storage,
-          v2_storage_layout: v2Storage,
-          v1_abi: v1Abi,
-          v2_abi: v2Abi
-        };
+    const isCustom = scenario === "CUSTOM";
+    const v1Source = isCustom ? (overrideV1Code ?? customV1Code) : CODE_SNIPPET_V1;
+    const v2Source = isCustom
+      ? (overrideV2Code ?? customV2Code)
+      : scenario === "SAFE"
+      ? CODE_SNIPPET_V2_SAFE
+      : CODE_SNIPPET_V2_UNSAFE;
 
-        const res = await fetch("http://localhost:8000/api/contracts/verify-upgrade", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
+    const reqV1Storage = isCustom ? null : V1_STORAGE_PRESET;
+    const reqV2Storage = isCustom
+      ? null
+      : scenario === "SAFE"
+      ? V2_SAFE_STORAGE_PRESET
+      : V2_UNSAFE_STORAGE_PRESET;
+    const reqV1Abi = isCustom ? null : V1_ABI_PRESET;
+    const reqV2Abi = isCustom
+      ? null
+      : scenario === "SAFE"
+      ? V2_SAFE_ABI_PRESET
+      : V2_UNSAFE_ABI_PRESET;
 
-        if (res.ok) {
-          const data = await res.json();
-          setVerificationResult(data.manifest);
+    try {
+      const payload = {
+        title: isCustom ? "Custom Solidity Upgrade Verification" : "Proxy Upgrade Verification",
+        description: "Automated 8-point proxy upgrade inspection",
+        proxy_address: proxyAddress,
+        v1_contract_name: isCustom ? "CustomVaultV1.sol" : "MockVaultV1.sol",
+        v2_contract_name: isCustom
+          ? "CustomVaultV2.sol"
+          : scenario === "SAFE"
+          ? "MockVaultV2.sol"
+          : "MockVaultV2_Broken.sol",
+        v1_code: v1Source,
+        v2_code: v2Source,
+        v1_storage_layout: reqV1Storage,
+        v2_storage_layout: reqV2Storage,
+        v1_abi: reqV1Abi,
+        v2_abi: reqV2Abi,
+        parse_from_source: isCustom
+      };
+
+      const res = await fetch(`${API_BASE}/api/contracts/verify-upgrade`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setBackendOnline(true);
+        setProposalId(data.proposal_id || null);
+        if (isCustom) {
+          setParsedV1Storage(data.parsed_v1_storage || null);
+          setParsedV2Storage(data.parsed_v2_storage || null);
+          setParsedV1Abi(data.parsed_v1_abi || null);
+          setParsedV2Abi(data.parsed_v2_abi || null);
+        }
+        if (data.verification_data) {
+          setVerificationResult(data.verification_data);
           setIsVerifying(false);
           return;
         }
-      } catch (e) {
-        console.warn("Backend API error, falling back to local engine", e);
       }
+    } catch (e) {
+      console.warn("Backend API error, falling back to local engine", e);
     }
 
-    // Fallback simulation delay
+    // Fallback simulation delay when backend is offline
     setTimeout(() => {
-      if (activeScenario === "SAFE") {
+      if (scenario === "SAFE") {
         setVerificationResult(SAFE_VERIFICATION_RESULT);
       } else {
         setVerificationResult(UNSAFE_VERIFICATION_RESULT);
       }
       setIsVerifying(false);
-    }, 1000);
+    }, 800);
   };
 
-  const handleSignProposal = (signerAddress: string) => {
+  const handleSignProposal = async (signerAddress: string, signature = "eip712-signature") => {
+    if (backendOnline && proposalId) {
+      try {
+        await fetch(`${API_BASE}/api/contracts/governance/sign`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            proposal_id: proposalId,
+            signer_address: signerAddress,
+            signature
+          })
+        });
+      } catch (e) {
+        console.warn("Backend sign sync failed:", e);
+      }
+    }
     if (!signatures.includes(signerAddress)) {
       setSignatures([...signatures, signerAddress]);
     }
@@ -144,7 +224,9 @@ export default function Dashboard() {
     setActiveScenario("CUSTOM");
     setV1ContractName("CustomVaultV1.sol");
     setV2ContractName("CustomVaultV2.sol");
-    handleRunVerification();
+    setCustomV1Code(v1Code);
+    setCustomV2Code(v2Code);
+    handleRunVerification("CUSTOM", v1Code, v2Code);
   };
 
   const analysisTabList: { id: TabType; label: string; icon: string }[] = [
@@ -283,7 +365,11 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => setIsCustomCodeModalOpen(true)}
-              className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 text-cyan-400 border border-slate-800 hover:border-slate-700"
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${
+                activeScenario === "CUSTOM"
+                  ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
+                  : "bg-slate-900 text-cyan-400 border-slate-800 hover:border-slate-700"
+              }`}
             >
               Custom Code
             </button>
@@ -308,7 +394,7 @@ export default function Dashboard() {
                   setV2Address={setV2Address}
                   selectedNetwork={selectedNetwork}
                   setSelectedNetwork={setSelectedNetwork}
-                  onAnalyze={handleRunVerification}
+                  onAnalyze={() => handleRunVerification()}
                   isVerifying={isVerifying}
                 />
               </div>
@@ -364,7 +450,7 @@ export default function Dashboard() {
               <VerificationOverview
                 verificationResult={verificationResult}
                 isVerifying={isVerifying}
-                onRunVerification={handleRunVerification}
+                onRunVerification={() => handleRunVerification()}
                 onSelectTab={(t) => setActiveAnalysisTab(t)}
                 proxyAddress={proxyAddress}
                 setProxyAddress={setProxyAddress}
@@ -389,6 +475,7 @@ export default function Dashboard() {
               <AbiInspector
                 v1Abi={v1Abi}
                 v2Abi={v2Abi}
+                abiResult={verificationResult?.abi}
                 activeScenario={activeScenario}
               />
             )}
@@ -406,6 +493,7 @@ export default function Dashboard() {
               <FoundryTestRunner
                 verificationResult={verificationResult}
                 activeScenario={activeScenario}
+                onRunVerification={() => handleRunVerification()}
               />
             )}
 
@@ -422,6 +510,9 @@ export default function Dashboard() {
                 onSignProposal={handleSignProposal}
                 timelockStatus={timelockStatus}
                 setTimelockStatus={setTimelockStatus}
+                proposalId={proposalId}
+                backendOnline={backendOnline}
+                apiBase={API_BASE}
               />
             )}
           </main>

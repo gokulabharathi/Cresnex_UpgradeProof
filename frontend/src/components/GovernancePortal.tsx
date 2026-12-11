@@ -7,9 +7,12 @@ import { useWeb3 } from "../context/Web3Context";
 interface GovernancePortalProps {
   verificationResult: VerificationData | null;
   signatures: string[];
-  onSignProposal: (address: string) => void;
+  onSignProposal: (address: string, signature?: string) => void;
   timelockStatus: string;
   setTimelockStatus: (status: "IDLE" | "TIMELOCK_SCHEDULED" | "UPGRADE_EXECUTED") => void;
+  proposalId?: string | null;
+  backendOnline?: boolean;
+  apiBase?: string;
 }
 
 export default function GovernancePortal({
@@ -17,7 +20,10 @@ export default function GovernancePortal({
   signatures,
   onSignProposal,
   timelockStatus,
-  setTimelockStatus
+  setTimelockStatus,
+  proposalId,
+  backendOnline = false,
+  apiBase = "http://localhost:8000"
 }: GovernancePortalProps) {
   const { account, signer, isConnected, isCorrectNetwork, switchToSepolia, currentNetworkName } = useWeb3();
   const [delayMode, setDelayMode] = useState<"STANDARD" | "INSTANT">("INSTANT");
@@ -56,20 +62,56 @@ export default function GovernancePortal({
     return () => clearInterval(timer);
   }, [timelockStatus, countdown]);
 
-  const handleScheduleTimelock = () => {
+  const handleScheduleTimelock = async () => {
+    const delaySeconds = delayMode === "INSTANT" ? 10 : 172800;
+    if (backendOnline && proposalId) {
+      try {
+        await fetch(`${apiBase}/api/contracts/governance/schedule`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            proposal_id: proposalId,
+            timelock_delay_seconds: delaySeconds
+          })
+        });
+      } catch (e) {
+        console.warn("Backend schedule sync failed:", e);
+      }
+    }
     setTimelockStatus("TIMELOCK_SCHEDULED");
-    setCountdown(delayMode === "INSTANT" ? 10 : 172800);
+    setCountdown(delaySeconds);
   };
 
-  const handleExecuteUpgrade = () => {
+  const handleExecuteUpgrade = async () => {
+    const generatedHash = "0x9e81f72a41d08c52089b3f11a45e7d91a920b72c9103e481df9001b2a95c89f2";
+    if (backendOnline && proposalId) {
+      try {
+        const res = await fetch(`${apiBase}/api/contracts/governance/execute`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            proposal_id: proposalId,
+            tx_hash: generatedHash
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setTxHash(data.proposal?.execution_tx_hash || generatedHash);
+          setTimelockStatus("UPGRADE_EXECUTED");
+          return;
+        }
+      } catch (e) {
+        console.warn("Backend execute sync failed:", e);
+      }
+    }
     setTimelockStatus("UPGRADE_EXECUTED");
-    setTxHash("0x9e81f72a41d08c52089b3f11a45e7d91a920b72c9103e481df9001b2a95c89f2");
+    setTxHash(generatedHash);
   };
 
   const handleMetaMaskSign = async (addr: string) => {
     setMetaMaskSignError(null);
     if (!signer) {
-      onSignProposal(addr);
+      onSignProposal(addr, "eip712-simulated-signature");
       return;
     }
 
@@ -77,8 +119,8 @@ export default function GovernancePortal({
       setIsSigningMetaMask(true);
       const manifestHash = verificationResult?.manifest_hash || "0x9e81f72a41d08c52089b3f11a45e7d91";
       const message = `Cresnex UpgradeProof Safety Manifest Sign-Off\nManifest: ${manifestHash}\nNetwork: Sepolia Testnet (11155111)\nSigner: ${addr}`;
-      await signer.signMessage(message);
-      onSignProposal(addr);
+      const sig = await signer.signMessage(message);
+      onSignProposal(addr, sig);
     } catch (err: any) {
       console.error("MetaMask sign error:", err);
       if (err.code === 4001) {

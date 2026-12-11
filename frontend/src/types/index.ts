@@ -29,6 +29,7 @@ export interface StorageDiffResult {
   collisions: Array<{ label: string; v1_slot: string; v2_slot: string; issue: string }>;
   removed: Array<{ label: string; slot: string; issue: string }>;
   appended: Array<{ label: string; slot: string; type: string }>;
+  warnings?: string[];
   gap_reduced?: boolean;
   gap_details?: { v1_gap_size: number; v2_gap_size: number };
 }
@@ -36,21 +37,25 @@ export interface StorageDiffResult {
 export interface ABICompatibilityResult {
   is_safe: boolean;
   removed_functions: Array<{ signature: string; selector: string; issue: string }>;
-  added_functions: Array<{ signature: string; selector: string }>;
+  added_functions: Array<{ signature: string; selector: string; stateMutability?: string }>;
+  changed_functions?: Array<{ selector: string; signature: string; v1_mutability: string; v2_mutability: string; issue: string }>;
   modified_functions?: Array<{ signature: string; issue: string }>;
 }
 
 export interface InitializerResult {
   is_safe: boolean;
   has_initializer: boolean;
+  has_reinitializer?: boolean;
   constructor_guarded: boolean;
-  reinitializer_version?: number;
+  reinitializer_version?: number | null;
   issues: string[];
+  warnings?: string[];
 }
 
 export interface AccessControlResult {
   is_safe: boolean;
   dropped_protection: Array<{ function: string; previous_modifier: string; issue: string }>;
+  protected_functions?: Array<{ function: string; modifier: string }>;
   added_protection?: Array<{ function: string; modifier: string }>;
 }
 
