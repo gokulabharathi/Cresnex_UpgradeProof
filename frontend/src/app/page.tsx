@@ -645,6 +645,12 @@ export default function Dashboard() {
                 proposalId={proposalId}
                 proxyAddress={proxyAddress}
                 v2Address={v2Address}
+                onDeployedAddresses={(addrs) => {
+                  setProxyAddress(addrs.proxy);
+                  setV1Address(addrs.v1);
+                  setV2Address(addrs.v2);
+                  setSelectedNetwork("Sepolia Testnet");
+                }}
                 backendOnline={backendOnline}
                 apiBase={apiBase}
               />

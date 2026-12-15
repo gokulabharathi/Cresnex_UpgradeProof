@@ -26,9 +26,11 @@ contract UpgradeGate {
 
     event ManifestVerified(bytes32 indexed proposalId, bytes32 indexed manifestHash, bool isSafe);
     event ProposalSigned(bytes32 indexed proposalId, address indexed signer);
+    event UpgradeScheduled(bytes32 indexed proposalId, uint256 delay);
     event UpgradeExecuted(address indexed proxy, address indexed newImplementation, bytes32 manifestHash);
 
     constructor(address _timelock, address[] memory _signers, uint256 _threshold) {
+        require(_threshold > 0 && _threshold <= _signers.length, "UpgradeGate: invalid threshold");
         timelock = TimelockManager(_timelock);
         signatureThreshold = _threshold;
         for (uint256 i = 0; i < _signers.length; i++) {
@@ -51,6 +53,12 @@ contract UpgradeGate {
         signatureCount[proposalId] += 1;
 
         emit ProposalSigned(proposalId, msg.sender);
+    }
+
+    function scheduleUpgrade(bytes32 proposalId, uint256 delay) external {
+        require(signatureCount[proposalId] >= signatureThreshold, "UpgradeGate: Insufficient multi-sig approvals");
+        timelock.schedule(proposalId, delay);
+        emit UpgradeScheduled(proposalId, delay);
     }
 
     function executeUpgrade(

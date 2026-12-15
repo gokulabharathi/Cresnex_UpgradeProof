@@ -5,9 +5,9 @@ import { ethers } from "ethers";
 import { VerificationData, SignerState } from "../types";
 import { useWeb3 } from "../context/Web3Context";
 import {
+  CONTRACT_ARTIFACTS,
   DEFAULT_SEPOLIA_ADDRESSES,
-  UPGRADE_GATE_ABI,
-  TIMELOCK_MANAGER_ABI
+  UPGRADE_GATE_ABI
 } from "../contracts/UpgradeGate";
 
 interface GovernancePortalProps {
@@ -19,6 +19,7 @@ interface GovernancePortalProps {
   proposalId?: string | null;
   proxyAddress?: string;
   v2Address?: string;
+  onDeployedAddresses?: (addrs: { proxy: string; v1: string; v2: string; gate: string; timelock: string }) => void;
   backendOnline?: boolean;
   apiBase?: string;
 }
@@ -32,6 +33,7 @@ export default function GovernancePortal({
   proposalId,
   proxyAddress = "0x71C7656A2ab8912eF01231a4091A8095C233410",
   v2Address = "0x3F17b3C5e378A6d2460621A5cE4122d640f098F2",
+  onDeployedAddresses,
   backendOnline = false,
   apiBase = "http://localhost:8000"
 }: GovernancePortalProps) {
@@ -41,12 +43,27 @@ export default function GovernancePortal({
   const [txHash, setTxHash] = useState<string>("");
   const [isSigningMetaMask, setIsSigningMetaMask] = useState<boolean>(false);
   const [isSendingOnchain, setIsSendingOnchain] = useState<boolean>(false);
+  const [deployStep, setDeployStep] = useState<string | null>(null);
   const [metaMaskSignError, setMetaMaskSignError] = useState<string | null>(null);
 
   const [executionMode, setExecutionMode] = useState<"SIMULATION" | "ONCHAIN">("SIMULATION");
   const [gateAddress, setGateAddress] = useState<string>(DEFAULT_SEPOLIA_ADDRESSES.upgradeGate);
   const [timelockAddress, setTimelockAddress] = useState<string>(DEFAULT_SEPOLIA_ADDRESSES.timelock);
   const [manifestRegisteredOnchain, setManifestRegisteredOnchain] = useState<boolean>(false);
+  const [requiredThreshold, setRequiredThreshold] = useState<number>(2);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("cresnex_sepolia_contracts");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.gate) setGateAddress(parsed.gate);
+        if (parsed.timelock) setTimelockAddress(parsed.timelock);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const baseSigners: SignerState[] = [
     { address: "0x8b32A2981329C1E19d7d4F0c13f640e340F5E890", name: "Signer #1 (Protocol Lead)", role: "Deployer Admin", signed: signatures.includes("0x8b32A2981329C1E19d7d4F0c13f640e340F5E890") },
@@ -64,7 +81,6 @@ export default function GovernancePortal({
     });
   }
 
-  const requiredThreshold = 2;
   const isQuorumReached = signatures.length >= requiredThreshold;
   const isSafe = verificationResult?.is_safe ?? false;
   const decision = verificationResult?.decision || (isSafe ? "PASS" : "BLOCK");
@@ -85,6 +101,100 @@ export default function GovernancePortal({
     }
     return () => clearInterval(timer);
   }, [timelockStatus, countdown]);
+
+  const handleDeploySepoliaSuite = async () => {
+    setMetaMaskSignError(null);
+    if (!signer || !account) {
+      setMetaMaskSignError("Connect your MetaMask wallet first.");
+      return;
+    }
+    if (!isCorrectNetwork) {
+      await switchToSepolia();
+      return;
+    }
+    try {
+      setIsSendingOnchain(true);
+      setDeployStep("1/6 Deploying TimelockManager (10s delay)...");
+      const tlFactory = new ethers.ContractFactory(
+        CONTRACT_ARTIFACTS.TimelockManager.abi,
+        CONTRACT_ARTIFACTS.TimelockManager.bytecode,
+        signer
+      );
+      const tl = await tlFactory.deploy(10);
+      await tl.waitForDeployment();
+      const tlAddr = await tl.getAddress();
+
+      setDeployStep("2/6 Deploying UpgradeGate (1-of-3 quorum for your wallet)...");
+      const signersList = [
+        account,
+        "0x8b32A2981329C1E19d7d4F0c13f640e340F5E890",
+        "0x3F17b3C5e378A6d2460621A5cE4122d640f098F2"
+      ];
+      const gateFactory = new ethers.ContractFactory(
+        CONTRACT_ARTIFACTS.UpgradeGate.abi,
+        CONTRACT_ARTIFACTS.UpgradeGate.bytecode,
+        signer
+      );
+      const gate = await gateFactory.deploy(tlAddr, signersList, 1);
+      await gate.waitForDeployment();
+      const gateAddr = await gate.getAddress();
+
+      setDeployStep("3/6 Linking UpgradeGate on TimelockManager...");
+      const linkTx = await (tl as any).setUpgradeGate(gateAddr);
+      await linkTx.wait();
+
+      setDeployStep("4/6 Deploying MockVaultV1...");
+      const v1Factory = new ethers.ContractFactory(
+        CONTRACT_ARTIFACTS.MockVaultV1.abi,
+        CONTRACT_ARTIFACTS.MockVaultV1.bytecode,
+        signer
+      );
+      const v1 = await v1Factory.deploy();
+      await v1.waitForDeployment();
+      const v1Addr = await v1.getAddress();
+
+      setDeployStep("5/6 Deploying MockVaultV2...");
+      const v2Factory = new ethers.ContractFactory(
+        CONTRACT_ARTIFACTS.MockVaultV2.abi,
+        CONTRACT_ARTIFACTS.MockVaultV2.bytecode,
+        signer
+      );
+      const v2 = await v2Factory.deploy();
+      await v2.waitForDeployment();
+      const v2Addr = await v2.getAddress();
+
+      setDeployStep("6/6 Deploying CresnexProxy (ERC-1967)...");
+      const v1Iface = new ethers.Interface(CONTRACT_ARTIFACTS.MockVaultV1.abi);
+      const initData = v1Iface.encodeFunctionData("initialize", [account]);
+      const proxyFactory = new ethers.ContractFactory(
+        CONTRACT_ARTIFACTS.CresnexProxy.abi,
+        CONTRACT_ARTIFACTS.CresnexProxy.bytecode,
+        signer
+      );
+      const proxy = await proxyFactory.deploy(v1Addr, gateAddr, initData);
+      await proxy.waitForDeployment();
+      const proxyAddr = await proxy.getAddress();
+
+      setGateAddress(gateAddr);
+      setTimelockAddress(tlAddr);
+      setRequiredThreshold(1);
+      try {
+        localStorage.setItem(
+          "cresnex_sepolia_contracts",
+          JSON.stringify({ gate: gateAddr, timelock: tlAddr, proxy: proxyAddr, v1: v1Addr, v2: v2Addr })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      onDeployedAddresses?.({ proxy: proxyAddr, v1: v1Addr, v2: v2Addr, gate: gateAddr, timelock: tlAddr });
+      setDeployStep(`Deployed! Proxy: ${proxyAddr}`);
+    } catch (err: any) {
+      setMetaMaskSignError(err?.shortMessage || err?.message || "Sepolia contract deployment failed.");
+      setDeployStep(null);
+    } finally {
+      setIsSendingOnchain(false);
+    }
+  };
 
   const handleRegisterManifestOnchain = async () => {
     setMetaMaskSignError(null);
@@ -111,14 +221,14 @@ export default function GovernancePortal({
     const delaySeconds = delayMode === "INSTANT" ? 10 : 172800;
 
     if (executionMode === "ONCHAIN") {
-      if (!signer || !ethers.isAddress(timelockAddress)) {
-        setMetaMaskSignError("Enter a valid TimelockManager address and connect MetaMask on Sepolia.");
+      if (!signer || !ethers.isAddress(gateAddress)) {
+        setMetaMaskSignError("Enter a valid UpgradeGate address and connect MetaMask on Sepolia.");
         return;
       }
       try {
         setIsSendingOnchain(true);
-        const tl = new ethers.Contract(timelockAddress, TIMELOCK_MANAGER_ABI, signer);
-        const tx = await tl.schedule(proposalBytes32, delaySeconds);
+        const gate = new ethers.Contract(gateAddress, UPGRADE_GATE_ABI, signer);
+        const tx = await gate.scheduleUpgrade(proposalBytes32, delaySeconds);
         await tx.wait();
         setTxHash(tx.hash);
       } catch (err: any) {
@@ -308,19 +418,30 @@ export default function GovernancePortal({
               />
             </div>
           </div>
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-400 font-mono">
               bytes32 Proposal: {proposalBytes32.slice(0, 14)}... · Manifest: {manifestBytes32.slice(0, 14)}...
             </span>
-            <button
-              type="button"
-              onClick={handleRegisterManifestOnchain}
-              disabled={isBlocked || isSendingOnchain || manifestRegisteredOnchain}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40"
-            >
-              {manifestRegisteredOnchain ? "✓ Manifest Registered On-Chain" : "1. Register Manifest on UpgradeGate"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDeploySepoliaSuite}
+                disabled={isSendingOnchain}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold disabled:opacity-40"
+              >
+                {isSendingOnchain && deployStep ? "Deploying..." : "Deploy Contracts to Sepolia (MetaMask)"}
+              </button>
+              <button
+                type="button"
+                onClick={handleRegisterManifestOnchain}
+                disabled={isBlocked || isSendingOnchain || manifestRegisteredOnchain}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40"
+              >
+                {manifestRegisteredOnchain ? "✓ Manifest Registered On-Chain" : "1. Register Manifest on UpgradeGate"}
+              </button>
+            </div>
           </div>
+          {deployStep && <p className="text-[11px] font-mono text-cyan-400">{deployStep}</p>}
         </div>
       )}
 

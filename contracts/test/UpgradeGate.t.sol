@@ -5,25 +5,11 @@ import "../src/TimelockManager.sol";
 import "../src/UpgradeGate.sol";
 import "../src/MockVaultV1.sol";
 import "../src/MockVaultV2.sol";
+import "../src/CresnexProxy.sol";
 
 interface Vm {
     function prank(address) external;
     function warp(uint256) external;
-}
-
-contract MockERC1967Proxy {
-    address public implementation;
-    address public admin;
-
-    constructor(address _impl, address _admin) {
-        implementation = _impl;
-        admin = _admin;
-    }
-
-    function upgradeToAndCall(address newImplementation, bytes memory) external payable {
-        require(msg.sender == admin, "Only UpgradeGate admin");
-        implementation = newImplementation;
-    }
 }
 
 contract UpgradeGateTest {
@@ -33,7 +19,7 @@ contract UpgradeGateTest {
     UpgradeGate gate;
     MockVaultV1 v1;
     MockVaultV2 v2;
-    MockERC1967Proxy proxy;
+    CresnexProxy proxy;
 
     address signer1 = address(0x222);
     address signer2 = address(0x333);
@@ -51,9 +37,15 @@ contract UpgradeGateTest {
         signers[2] = signer3;
 
         gate = new UpgradeGate(address(timelock), signers, 2);
+        timelock.setUpgradeGate(address(gate));
+
         v1 = new MockVaultV1();
         v2 = new MockVaultV2();
-        proxy = new MockERC1967Proxy(address(v1), address(gate));
+        proxy = new CresnexProxy(
+            address(v1),
+            address(gate),
+            abi.encodeWithSelector(v1.initialize.selector, signer1)
+        );
     }
 
     function test_RegisterVerifiedManifest() public {
@@ -82,10 +74,11 @@ contract UpgradeGateTest {
         gate.signUpgradeProposal(sampleProposalId, sampleManifestHash);
         require(gate.signatureCount(sampleProposalId) == 2, "Signature count should be 2");
 
-        timelock.schedule(sampleProposalId, 1 days);
+        gate.scheduleUpgrade(sampleProposalId, 1 days);
         vm.warp(block.timestamp + 1 days + 1);
-
-        // Transfer timelock admin to gate or execute via gate when gate owns timelock
         require(timelock.isReady(sampleProposalId), "Timelock should be ready after delay");
+
+        gate.executeUpgrade(address(proxy), address(v2), sampleProposalId, sampleManifestHash, "");
+        require(proxy.implementation() == address(v2), "Proxy implementation should upgrade to V2");
     }
 }

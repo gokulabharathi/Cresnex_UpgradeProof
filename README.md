@@ -105,14 +105,12 @@ NEXT_PUBLIC_API_URL=https://your-render-service.onrender.com
 
 Free Render services sleep after inactivity, so the first request after a pause may take a minute.
 
-## Important prototype limitations
+## Important prototype notes
 
-- Proposal records are stored in process memory and disappear when the service restarts.
-- The SQLAlchemy models and PostgreSQL service are not yet wired into the proposal routes.
-- IPFS upload is represented by a generated hash; no upload is performed.
-- Foundry results are simulated if the `forge` executable is unavailable.
-- The browser dashboard includes local mock scenarios as a fallback when the API is unavailable.
-- Configure CORS for your deployed frontend origin before production use.
+- Proposals, verification manifests, and signatures persist in SQLite (`cresnex.db`) locally or PostgreSQL when `DATABASE_URL` is configured.
+- IPFS pinning supports `PINATA_JWT` or a local IPFS node (`IPFS_API_URL`), with deterministic CIDv0 fallback when unconfigured.
+- Foundry (`forge test`) and Slither (`slither`) execute live when installed in `PATH`; otherwise the Python CTVD graph analyzer and behavioural suite run automatically.
+- Configure `CORS` allowed origins for your deployed frontend domain before production use.
 
 ## License
 

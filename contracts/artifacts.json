@@ -1,0 +1,1008 @@
+{
+  "TimelockManager": {
+    "abi": [
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "_minDelay",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "proposalHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "ProposalCancelled",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "proposalHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "ProposalExecuted",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "proposalHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "eta",
+            "type": "uint256"
+          }
+        ],
+        "name": "ProposalScheduled",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "upgradeGate",
+            "type": "address"
+          }
+        ],
+        "name": "UpgradeGateUpdated",
+        "type": "event"
+      },
+      {
+        "inputs": [],
+        "name": "admin",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "proposalHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "execute",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "name": "executedProposals",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "proposalHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "isReady",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "minDelay",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "name": "proposalETA",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "proposalHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint256",
+            "name": "delay",
+            "type": "uint256"
+          }
+        ],
+        "name": "schedule",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "name": "scheduledProposals",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_upgradeGate",
+            "type": "address"
+          }
+        ],
+        "name": "setUpgradeGate",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "upgradeGate",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ],
+    "bytecode": "0x608060405234801561000f575f80fd5b5060405161075738038061075783398101604081905261002e91610047565b5f80546001600160a01b0319163317905560025561005e565b5f60208284031215610057575f80fd5b5051919050565b6106ec8061006b5f395ff3fe608060405234801561000f575f80fd5b506004361061009b575f3560e01c8063951a59bd11610063578063951a59bd1461014d578063c63c4e9b14610160578063e7264f2a14610169578063e751f27114610194578063f851a440146101a7575f80fd5b80633566414c1461009f578063553d9736146100d657806361f84d181461010357806364f9ad361461011857806381a8e35b1461012b575b5f80fd5b6100c16100ad3660046105eb565b60056020525f908152604090205460ff1681565b60405190151581526020015b60405180910390f35b6100f56100e43660046105eb565b60046020525f908152604090205481565b6040519081526020016100cd565b610116610111366004610602565b6101b9565b005b6100c16101263660046105eb565b6102af565b6100c16101393660046105eb565b60036020525f908152604090205460ff1681565b61011661015b36600461062f565b6102fa565b6100f560025481565b60015461017c906001600160a01b031681565b6040516001600160a01b0390911681526020016100cd565b6101166101a23660046105eb565b610453565b5f5461017c906001600160a01b031681565b5f546001600160a01b031633146102175760405162461bcd60e51b815260206004820152601d60248201527f54696d656c6f636b3a2063616c6c6572206973206e6f742061646d696e00000060448201526064015b60405180910390fd5b6001600160a01b0381166102665760405162461bcd60e51b815260206004820152601660248201527554696d656c6f636b3a207a65726f206164647265737360501b604482015260640161020e565b600180546001600160a01b0319166001600160a01b0383169081179091556040517f57f829db6e88c47ab2b19b3278bc1a7f1ee3c9e43378768b0043f98362ced47b905f90a250565b5f8181526003602052604081205460ff1615806102d957505f8281526005602052604090205460ff165b156102e557505f919050565b505f9081526004602052604090205442101590565b5f546001600160a01b031633148061031c57506001546001600160a01b031633145b6103385760405162461bcd60e51b815260040161020e9061064f565b60025481101561038a5760405162461bcd60e51b815260206004820152601d60248201527f54696d656c6f636b3a2064656c61792062656c6f77206d696e696d756d000000604482015260640161020e565b5f8281526003602052604090205460ff16156103e85760405162461bcd60e51b815260206004820152601b60248201527f54696d656c6f636b3a20616c7265616479207363686564756c65640000000000604482015260640161020e565b5f6103f38242610691565b5f848152600360209081526040808320805460ff191660011790556004825291829020839055905182815291925084917fb59630c2655e52aa76d11406779225b154d35932ce563b8e70b76e1b50635b93910160405180910390a2505050565b5f546001600160a01b031633148061047557506001546001600160a01b031633145b6104915760405162461bcd60e51b815260040161020e9061064f565b5f8181526003602052604090205460ff166104ee5760405162461bcd60e51b815260206004820181905260248201527f54696d656c6f636b3a2070726f706f73616c206e6f74207363686564756c6564604482015260640161020e565b5f8181526004602052604090205442101561054b5760405162461bcd60e51b815260206004820152601960248201527f54696d656c6f636b3a20455441206e6f74207265616368656400000000000000604482015260640161020e565b5f8181526005602052604090205460ff16156105a95760405162461bcd60e51b815260206004820152601a60248201527f54696d656c6f636b3a20616c7265616479206578656375746564000000000000604482015260640161020e565b5f81815260056020526040808220805460ff191660011790555182917f7b1bcf1ccf901a11589afff5504d59fd0a53780eed2a952adade0348985139e091a250565b5f602082840312156105fb575f80fd5b5035919050565b5f60208284031215610612575f80fd5b81356001600160a01b0381168114610628575f80fd5b9392505050565b5f8060408385031215610640575f80fd5b50508035926020909101359150565b60208082526022908201527f54696d656c6f636b3a2063616c6c6572206973206e6f7420617574686f72697a604082015261195960f21b606082015260800190565b808201808211156106b057634e487b7160e01b5f52601160045260245ffd5b9291505056fea26469706673582212204f568d804606d133b003989697ce198ac22588c3642168a603a1c86f06aef9a764736f6c63430008140033"
+  },
+  "UpgradeGate": {
+    "abi": [
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_timelock",
+            "type": "address"
+          },
+          {
+            "internalType": "address[]",
+            "name": "_signers",
+            "type": "address[]"
+          },
+          {
+            "internalType": "uint256",
+            "name": "_threshold",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "proposalId",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "manifestHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "bool",
+            "name": "isSafe",
+            "type": "bool"
+          }
+        ],
+        "name": "ManifestVerified",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "proposalId",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "signer",
+            "type": "address"
+          }
+        ],
+        "name": "ProposalSigned",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "proxy",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newImplementation",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "manifestHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "UpgradeExecuted",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "proposalId",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "delay",
+            "type": "uint256"
+          }
+        ],
+        "name": "UpgradeScheduled",
+        "type": "event"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "proxy",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "newImplementation",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "proposalId",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "manifestHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes",
+            "name": "initData",
+            "type": "bytes"
+          }
+        ],
+        "name": "executeUpgrade",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "name": "isSigner",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "name": "proposalSignatures",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "proposalId",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "manifestHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bool",
+            "name": "isSafe",
+            "type": "bool"
+          }
+        ],
+        "name": "registerVerifiedManifest",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "proposalId",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint256",
+            "name": "delay",
+            "type": "uint256"
+          }
+        ],
+        "name": "scheduleUpgrade",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "proposalId",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "manifestHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "signUpgradeProposal",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "name": "signatureCount",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "signatureThreshold",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "timelock",
+        "outputs": [
+          {
+            "internalType": "contract TimelockManager",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "name": "verifiedManifests",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ],
+    "bytecode": "0x60c060405234801562000010575f80fd5b5060405162000e1c38038062000e1c83398101604081905262000033916200014c565b5f8111801562000044575081518111155b620000955760405162461bcd60e51b815260206004820152601e60248201527f55706772616465476174653a20696e76616c6964207468726573686f6c640000604482015260640160405180910390fd5b6001600160a01b03831660805260a08190525f5b8251811015620001125760015f80858481518110620000cc57620000cc62000238565b6020908102919091018101516001600160a01b031682528101919091526040015f20805460ff19169115159190911790558062000109816200024c565b915050620000a9565b5050505062000271565b80516001600160a01b038116811462000133575f80fd5b919050565b634e487b7160e01b5f52604160045260245ffd5b5f805f606084860312156200015f575f80fd5b6200016a846200011c565b602085810151919450906001600160401b038082111562000189575f80fd5b818701915087601f8301126200019d575f80fd5b815181811115620001b257620001b262000138565b8060051b604051601f19603f83011681018181108582111715620001da57620001da62000138565b60405291825284820192508381018501918a831115620001f8575f80fd5b938501935b82851015620002215762000211856200011c565b84529385019392850192620001fd565b809750505050505050604084015190509250925092565b634e487b7160e01b5f52603260045260245ffd5b5f600182016200026a57634e487b7160e01b5f52601160045260245ffd5b5060010190565b60805160a051610b66620002b65f395f818161014b0152818161028b015261077d01525f81816101cc015281816102de015281816103ca01526107d70152610b665ff3fe608060405234801561000f575f80fd5b506004361061009b575f3560e01c8063a6ce990a11610063578063a6ce990a14610133578063a82f2e2614610146578063a9b4d9661461017b578063b3cc026d146101a8578063d33219b4146101c7575f80fd5b806301b2b2ae1461009f57806341ab5671146100b45780637df73e27146100c7578063808eed6e146100fe57806391f50c4614610111575b5f80fd5b6100b26100ad3660046108a3565b610206565b005b6100b26100c2366004610991565b6104d8565b6100e96100d53660046109c7565b5f6020819052908152604090205460ff1681565b60405190151581526020015b60405180910390f35b6100b261010c3660046109e7565b6105a8565b6100e961011f366004610a07565b60036020525f908152604090205460ff1681565b6100b26101413660046109e7565b61076d565b61016d7f000000000000000000000000000000000000000000000000000000000000000081565b6040519081526020016100f5565b6100e9610189366004610a1e565b600160209081525f928352604080842090915290825290205460ff1681565b61016d6101b6366004610a07565b60026020525f908152604090205481565b6101ee7f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b0390911681526020016100f5565b5f8281526003602052604090205460ff1661027b5760405162461bcd60e51b815260206004820152602a60248201527f55706772616465476174653a20556e7665726966696564206f7220756e73616660448201526919481b585b9a59995cdd60b21b60648201526084015b60405180910390fd5b5f838152600260205260409020547f000000000000000000000000000000000000000000000000000000000000000011156102c85760405162461bcd60e51b815260040161027290610a48565b60405163327cd69b60e11b8152600481018490527f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316906364f9ad3690602401602060405180830381865afa15801561032b573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061034f9190610a95565b6103b45760405162461bcd60e51b815260206004820152603060248201527f55706772616465476174653a2054696d656c6f636b2064656c61792077696e6460448201526f1bddc81b9bdd081cd85d1a5cd99a595960821b6064820152608401610272565b60405163e751f27160e01b8152600481018490527f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03169063e751f271906024015f604051808303815f87803b158015610413575f80fd5b505af1158015610425573d5f803e3d5ffd5b505060405163278f794360e11b81526001600160a01b0388169250634f1ef28691506104579087908590600401610ab0565b5f604051808303815f87803b15801561046e575f80fd5b505af1158015610480573d5f803e3d5ffd5b50505050836001600160a01b0316856001600160a01b03167f30329132f090558e6c10a475423185924c4c5b6f049a01ee381683848f58ebcd846040516104c991815260200190565b60405180910390a35050505050565b8061054b5760405162461bcd60e51b815260206004820152603760248201527f55706772616465476174653a2043616e6e6f74207265676973746572206d616e60448201527f696665737420666c616767656420617320554e534146450000000000000000006064820152608401610272565b5f8281526003602052604090819020805460ff1916600117905551829084907f034f2469a8b25485780b8a6892244151e5f0fab26f0b0702bb446d90ae0f3b549061059b90851515815260200190565b60405180910390a3505050565b335f9081526020819052604090205460ff1661061e5760405162461bcd60e51b815260206004820152602f60248201527f55706772616465476174653a2063616c6c6572206973206e6f7420616e20617560448201526e3a3437b934bd32b21039b4b3b732b960891b6064820152608401610272565b5f8181526003602052604090205460ff166106925760405162461bcd60e51b815260206004820152602e60248201527f55706772616465476174653a206d616e6966657374206e6f742072656769737460448201526d65726564206f7220756e7361666560901b6064820152608401610272565b5f82815260016020908152604080832033845290915290205460ff16156106fb5760405162461bcd60e51b815260206004820152601b60248201527f55706772616465476174653a20616c7265616479207369676e656400000000006044820152606401610272565b5f8281526001602081815260408084203385528252808420805460ff19168417905585845260029091528220805491929091610738908490610b0b565b9091555050604051339083907f73cd8539ab0aa14d6be5e5d4fbf3709c10cb158434cb7dc9d5f1ce7a09c5cc8f905f90a35050565b5f828152600260205260409020547f000000000000000000000000000000000000000000000000000000000000000011156107ba5760405162461bcd60e51b815260040161027290610a48565b60405163951a59bd60e01b815260048101839052602481018290527f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03169063951a59bd906044015f604051808303815f87803b158015610820575f80fd5b505af1158015610832573d5f803e3d5ffd5b50505050817fbd459d27edad68af885b01c484a25c7c67fa6dcc16348582b10d9914bfade5f78260405161086891815260200190565b60405180910390a25050565b80356001600160a01b038116811461088a575f80fd5b919050565b634e487b7160e01b5f52604160045260245ffd5b5f805f805f60a086880312156108b7575f80fd5b6108c086610874565b94506108ce60208701610874565b93506040860135925060608601359150608086013567ffffffffffffffff808211156108f8575f80fd5b818801915088601f83011261090b575f80fd5b81358181111561091d5761091d61088f565b604051601f8201601f19908116603f011681019083821181831017156109455761094561088f565b816040528281528b602084870101111561095d575f80fd5b826020860160208301375f6020848301015280955050505050509295509295909350565b801515811461098e575f80fd5b50565b5f805f606084860312156109a3575f80fd5b833592506020840135915060408401356109bc81610981565b809150509250925092565b5f602082840312156109d7575f80fd5b6109e082610874565b9392505050565b5f80604083850312156109f8575f80fd5b50508035926020909101359150565b5f60208284031215610a17575f80fd5b5035919050565b5f8060408385031215610a2f575f80fd5b82359150610a3f60208401610874565b90509250929050565b6020808252602d908201527f55706772616465476174653a20496e73756666696369656e74206d756c74692d60408201526c73696720617070726f76616c7360981b606082015260800190565b5f60208284031215610aa5575f80fd5b81516109e081610981565b60018060a01b03831681525f602060408184015283518060408501525f5b81811015610aea57858101830151858201606001528201610ace565b505f606082860101526060601f19601f830116850101925050509392505050565b80820180821115610b2a57634e487b7160e01b5f52601160045260245ffd5b9291505056fea26469706673582212201fbd90670d62e0ffa71296dd9e0209ec9fd712738633cbf8d7a716d222b72ad864736f6c63430008140033"
+  },
+  "MockVaultV1": {
+    "abi": [
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "user",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          }
+        ],
+        "name": "Deposited",
+        "type": "event"
+      },
+      {
+        "inputs": [],
+        "name": "deposit",
+        "outputs": [],
+        "stateMutability": "payable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_owner",
+            "type": "address"
+          }
+        ],
+        "name": "initialize",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "isPaused",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "totalVaultDeposits",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "name": "userBalances",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ],
+    "bytecode": "0x608060405234801561000f575f80fd5b506102e68061001d5f395ff3fe608060405260043610610054575f3560e01c806326224c64146100585780634010e5d4146100965780638da5cb5b146100ab578063b187bd26146100e1578063c4d66de81461010a578063d0e30db01461012b575b5f80fd5b348015610063575f80fd5b5061008361007236600461025e565b60026020525f908152604090205481565b6040519081526020015b60405180910390f35b3480156100a1575f80fd5b5061008360015481565b3480156100b6575f80fd5b505f546100c9906001600160a01b031681565b6040516001600160a01b03909116815260200161008d565b3480156100ec575f80fd5b506003546100fa9060ff1681565b604051901515815260200161008d565b348015610115575f80fd5b5061012961012436600461025e565b610133565b005b6101296101a7565b5f546001600160a01b0316156101865760405162461bcd60e51b8152602060048201526013602482015272105b1c9958591e481a5b9a5d1a585b1a5e9959606a1b60448201526064015b60405180910390fd5b5f80546001600160a01b0319166001600160a01b0392909216919091179055565b60035460ff16156101ec5760405162461bcd60e51b815260206004820152600f60248201526e15985d5b1d081a5cc81c185d5cd959608a1b604482015260640161017d565b335f908152600260205260408120805434929061020a90849061028b565b925050819055503460015f828254610222919061028b565b909155505060405134815233907f2da466a7b24304f47e87fa2e1e5a81b9831ce54fec19055ce277ca2f39ba42c49060200160405180910390a2565b5f6020828403121561026e575f80fd5b81356001600160a01b0381168114610284575f80fd5b9392505050565b808201808211156102aa57634e487b7160e01b5f52601160045260245ffd5b9291505056fea26469706673582212202df7ab678e1e59d09d666672038e625137f411b5c6141fe8698e7eeb304f5d8864736f6c63430008140033"
+  },
+  "MockVaultV2": {
+    "abi": [
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "newRate",
+            "type": "uint256"
+          }
+        ],
+        "name": "YieldUpdated",
+        "type": "event"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_owner",
+            "type": "address"
+          }
+        ],
+        "name": "initialize",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "isPaused",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "_yieldRate",
+            "type": "uint256"
+          },
+          {
+            "internalType": "address",
+            "name": "_treasury",
+            "type": "address"
+          }
+        ],
+        "name": "reinitializeV2",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "_rate",
+            "type": "uint256"
+          }
+        ],
+        "name": "setYieldRate",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "totalVaultDeposits",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "treasury",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "name": "userBalances",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "yieldRate",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ],
+    "bytecode": "0x608060405234801561000f575f80fd5b506103818061001d5f395ff3fe608060405234801561000f575f80fd5b5060043610610090575f3560e01c806361d027b31161006357806361d027b3146100f75780636999ac93146101225780638da5cb5b1461012b578063b187bd261461013d578063c4d66de81461015a575f80fd5b80631411dab0146100945780631c19028e146100a957806326224c64146100bc5780634010e5d4146100ee575b5f80fd5b6100a76100a23660046102cf565b61016d565b005b6100a76100b7366004610301565b6101f3565b6100db6100ca36600461032b565b60026020525f908152604090205481565b6040519081526020015b60405180910390f35b6100db60015481565b60055461010a906001600160a01b031681565b6040516001600160a01b0390911681526020016100e5565b6100db60045481565b5f5461010a906001600160a01b031681565b60035461014a9060ff1681565b60405190151581526020016100e5565b6100a761016836600461032b565b610260565b5f546001600160a01b031633146101b85760405162461bcd60e51b815260206004820152600a60248201526927b7363c9037bbb732b960b11b60448201526064015b60405180910390fd5b60048190556040518181527f90427aaa52d772393dbc0baaaa6eb821cdec72ed0870206d71ccc004efe43bba9060200160405180910390a150565b5f546001600160a01b031633146102395760405162461bcd60e51b815260206004820152600a60248201526927b7363c9037bbb732b960b11b60448201526064016101af565b600491909155600580546001600160a01b0319166001600160a01b03909216919091179055565b5f546001600160a01b0316156102ae5760405162461bcd60e51b8152602060048201526013602482015272105b1c9958591e481a5b9a5d1a585b1a5e9959606a1b60448201526064016101af565b5f80546001600160a01b0319166001600160a01b0392909216919091179055565b5f602082840312156102df575f80fd5b5035919050565b80356001600160a01b03811681146102fc575f80fd5b919050565b5f8060408385031215610312575f80fd5b82359150610322602084016102e6565b90509250929050565b5f6020828403121561033b575f80fd5b610344826102e6565b939250505056fea2646970667358221220db9ad3d57321d1115c120905f857fab250fe8201963346af7c36ea17d662dbff64736f6c63430008140033"
+  },
+  "MockVaultV2_Broken": {
+    "abi": [
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_owner",
+            "type": "address"
+          }
+        ],
+        "name": "initialize",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "isPaused",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "_rate",
+            "type": "uint256"
+          }
+        ],
+        "name": "setYieldRate",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "totalVaultDeposits",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "name": "userBalances",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "yieldRate",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ],
+    "bytecode": "0x608060405234801561000f575f80fd5b506101c78061001d5f395ff3fe608060405234801561000f575f80fd5b506004361061007a575f3560e01c80636999ac93116100585780636999ac93146100cd5780638da5cb5b146100d5578063b187bd2614610100578063c4d66de81461011d575f80fd5b80631411dab01461007e57806326224c64146100925780634010e5d4146100c4575b5f80fd5b61009061008c36600461014d565b5f55565b005b6100b16100a0366004610164565b60036020525f908152604090205481565b6040519081526020015b60405180910390f35b6100b160025481565b6100b15f5481565b6001546100e8906001600160a01b031681565b6040516001600160a01b0390911681526020016100bb565b60045461010d9060ff1681565b60405190151581526020016100bb565b61009061012b366004610164565b600180546001600160a01b0319166001600160a01b0392909216919091179055565b5f6020828403121561015d575f80fd5b5035919050565b5f60208284031215610174575f80fd5b81356001600160a01b038116811461018a575f80fd5b939250505056fea2646970667358221220f3a52378a3922d98cc9fa9666d26afa8e486e5b6a26082ad9a1e701f043e17b264736f6c63430008140033"
+  },
+  "CresnexProxy": {
+    "abi": [
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_logic",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "_admin",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes",
+            "name": "_data",
+            "type": "bytes"
+          }
+        ],
+        "stateMutability": "payable",
+        "type": "constructor"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": false,
+            "internalType": "address",
+            "name": "previousAdmin",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "address",
+            "name": "newAdmin",
+            "type": "address"
+          }
+        ],
+        "name": "AdminChanged",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "implementation",
+            "type": "address"
+          }
+        ],
+        "name": "Upgraded",
+        "type": "event"
+      },
+      {
+        "stateMutability": "payable",
+        "type": "fallback"
+      },
+      {
+        "inputs": [],
+        "name": "admin",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "adm",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "implementation",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "impl",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "newImplementation",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes",
+            "name": "data",
+            "type": "bytes"
+          }
+        ],
+        "name": "upgradeToAndCall",
+        "outputs": [],
+        "stateMutability": "payable",
+        "type": "function"
+      },
+      {
+        "stateMutability": "payable",
+        "type": "receive"
+      }
+    ],
+    "bytecode": "0x6080604052604051610859380380610859833981016040819052610022916102d1565b61002b826100f1565b610034836101bb565b8051156100e9575f836001600160a01b031682604051610054919061039b565b5f60405180830381855af49150503d805f811461008c576040519150601f19603f3d011682016040523d82523d5f602084013e610091565b606091505b50509050806100e75760405162461bcd60e51b815260206004820152601960248201527f437265736e657850726f78793a20696e6974206661696c65640000000000000060448201526064015b60405180910390fd5b505b5050506103b6565b6001600160a01b0381166101475760405162461bcd60e51b815260206004820152601860248201527f437265736e657850726f78793a207a65726f2061646d696e000000000000000060448201526064016100de565b5f61015d5f805160206108398339815191525490565b5f80516020610839833981519152838155604080516001600160a01b0380851682528616602082015292935090917f7e644d79422f17c01e4894b5f4f588d331ebfa28653d42ae832dc59e38c9798f910160405180910390a1505050565b5f816001600160a01b03163b116102255760405162461bcd60e51b815260206004820152602860248201527f437265736e657850726f78793a20696d706c656d656e746174696f6e20686173604482015267206e6f20636f646560c01b60648201526084016100de565b7f360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc8181556040516001600160a01b038316907fbc7cd75a20ee27fd9adebab32041f755214dbc6bffa90cc0225b39da2e5c2d3b905f90a25050565b80516001600160a01b0381168114610296575f80fd5b919050565b634e487b7160e01b5f52604160045260245ffd5b5f5b838110156102c95781810151838201526020016102b1565b50505f910152565b5f805f606084860312156102e3575f80fd5b6102ec84610280565b92506102fa60208501610280565b60408501519092506001600160401b0380821115610316575f80fd5b818601915086601f830112610329575f80fd5b81518181111561033b5761033b61029b565b604051601f8201601f19908116603f011681019083821181831017156103635761036361029b565b8160405282815289602084870101111561037b575f80fd5b61038c8360208301602088016102af565b80955050505050509250925092565b5f82516103ac8184602087016102af565b9190910192915050565b610476806103c35f395ff3fe608060405260043610610037575f3560e01c80634f1ef286146100895780635c60da1b1461009c578063f851a440146100e75761003e565b3661003e57005b5f6100677f360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc5490565b9050365f80375f80365f845af43d5f803e808015610083573d5ff35b3d5ffd5b005b61008761009736600461034b565b61011a565b3480156100a7575f80fd5b507f360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc545b6040516001600160a01b03909116815260200160405180910390f35b3480156100f2575f80fd5b507fb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103546100cb565b7fb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103546001600160a01b0316336001600160a01b0316146101ab5760405162461bcd60e51b815260206004820152602160248201527f437265736e657850726f78793a2063616c6c6572206973206e6f742061646d696044820152603760f91b60648201526084015b60405180910390fd5b6101b482610272565b80511561026e575f826001600160a01b0316826040516101d49190610414565b5f60405180830381855af49150503d805f811461020c576040519150601f19603f3d011682016040523d82523d5f602084013e610211565b606091505b505090508061026c5760405162461bcd60e51b815260206004820152602160248201527f437265736e657850726f78793a20757067726164652063616c6c206661696c656044820152601960fa1b60648201526084016101a2565b505b5050565b5f816001600160a01b03163b116102dc5760405162461bcd60e51b815260206004820152602860248201527f437265736e657850726f78793a20696d706c656d656e746174696f6e20686173604482015267206e6f20636f646560c01b60648201526084016101a2565b7f360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc8181556040516001600160a01b038316907fbc7cd75a20ee27fd9adebab32041f755214dbc6bffa90cc0225b39da2e5c2d3b905f90a25050565b634e487b7160e01b5f52604160045260245ffd5b5f806040838503121561035c575f80fd5b82356001600160a01b0381168114610372575f80fd5b9150602083013567ffffffffffffffff8082111561038e575f80fd5b818501915085601f8301126103a1575f80fd5b8135818111156103b3576103b3610337565b604051601f8201601f19908116603f011681019083821181831017156103db576103db610337565b816040528281528860208487010111156103f3575f80fd5b826020860160208301375f6020848301015280955050505050509250929050565b5f82515f5b818110156104335760208186018101518583015201610419565b505f92019182525091905056fea2646970667358221220bdede477e0c8c91d6a2508e139daf8f3cd74846dfa7eb22c620ba5d151a219b964736f6c63430008140033b53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103"
+  }
+}
