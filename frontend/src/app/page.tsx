@@ -626,12 +626,12 @@ export default function Dashboard() {
               />
             )}
 
-            {/* Tab 6: Manifest Viewer */}
+            {/* Tab 7: Manifest Viewer */}
             {activeAnalysisTab === "MANIFEST" && (
-              <ManifestViewer verificationResult={verificationResult} />
+              <ManifestViewer verificationResult={verificationResult} apiBase={apiBase} />
             )}
 
-            {/* Tab 7: Governance Portal */}
+            {/* Tab 8: Governance Portal */}
             {activeAnalysisTab === "GOVERNANCE" && (
               <GovernancePortal
                 verificationResult={verificationResult}
@@ -643,6 +643,8 @@ export default function Dashboard() {
                   refreshHistory(apiBase);
                 }}
                 proposalId={proposalId}
+                proxyAddress={proxyAddress}
+                v2Address={v2Address}
                 backendOnline={backendOnline}
                 apiBase={apiBase}
               />
@@ -656,6 +658,8 @@ export default function Dashboard() {
         isOpen={isCustomCodeModalOpen}
         onClose={() => setIsCustomCodeModalOpen(false)}
         onAnalyzeCustomCode={handleAnalyzeCustomCode}
+        apiBase={apiBase}
+        selectedNetwork={selectedNetwork}
       />
 
       <AuditReportModal

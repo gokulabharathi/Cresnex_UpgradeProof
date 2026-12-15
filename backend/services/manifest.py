@@ -2,6 +2,7 @@ import datetime
 import json
 import time
 from typing import Dict, Any, List
+from services.ipfs import compute_cid_v0
 from services.solidity_parser import keccak256_hex
 
 
@@ -127,7 +128,7 @@ class SafetyManifestGenerator:
         serialized = json.dumps(manifest_payload, sort_keys=True, separators=(",", ":"))
         manifest_hash = keccak256_hex(serialized) if is_overall_safe else ("0x" + "0" * 64)
         ipfs_hash = (
-            "Qm" + keccak256_hex(manifest_hash + str(timestamp))[2:46]
+            compute_cid_v0(serialized.encode("utf-8"))
             if is_overall_safe
             else "UNAVAILABLE_SAFETY_VIOLATION"
         )

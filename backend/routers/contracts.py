@@ -9,6 +9,7 @@ from database.models import UpgradeProposal, VerificationResult, SafetyManifest,
 from services.analyzer import UpgradeSafetyAnalyzer
 from services.ctvd import CTVDVulnerabilityEngine
 from services.foundry_runner import FoundrySecurityRunner
+from services.ipfs import upload_to_ipfs
 from services.manifest import SafetyManifestGenerator
 from services.proxy_validator import ProxyRelationshipValidator
 from services.solidity_parser import SoliditySourceParser
@@ -58,6 +59,16 @@ class ScheduleProposalRequest(BaseModel):
 class ExecuteProposalRequest(BaseModel):
     proposal_id: str
     tx_hash: Optional[str] = None
+
+
+class FetchSourceRequest(BaseModel):
+    network: str = "Sepolia Testnet"
+    address: str
+
+
+class IpfsPinRequest(BaseModel):
+    proposal_id: Optional[str] = None
+    manifest: Dict[str, Any]
 
 
 def _serialize_proposal(prop: UpgradeProposal) -> Dict[str, Any]:
@@ -205,7 +216,9 @@ def verify_upgrade(req: VerifyUpgradeRequest):
     }
 
     # Module 6: Behavioural Testing
-    foundry_res = FoundrySecurityRunner.run_security_tests("./contracts", partial_bundle)
+    foundry_res = FoundrySecurityRunner.run_security_tests(
+        "./contracts", partial_bundle, v1_code=req.v1_code, v2_code=req.v2_code
+    )
 
     verification_bundle = {
         **partial_bundle,
@@ -393,6 +406,17 @@ def sign_proposal(req: SignProposalRequest):
         db.close()
 
 
+@router.post("/fetch-source")
+def fetch_contract_source(req: FetchSourceRequest):
+    return ProxyRelationshipValidator.fetch_verified_source(req.network, req.address)
+
+
+@router.post("/ipfs/pin")
+def pin_manifest_to_ipfs(req: IpfsPinRequest):
+    res = upload_to_ipfs(req.manifest)
+    return {"status": "SUCCESS", **res}
+
+
 @router.post("/governance/schedule")
 def schedule_timelock(req: ScheduleProposalRequest):
     db = SessionLocal()
@@ -444,3 +468,14 @@ def execute_proposal(req: ExecuteProposalRequest):
         return {"status": "SUCCESS", "proposal": _serialize_proposal(prop)}
     finally:
         db.close()
+
+
+@router.post("/fetch-source")
+def fetch_contract_source(req: FetchSourceRequest):
+    return ProxyRelationshipValidator.fetch_verified_source(req.network, req.address)
+
+
+@router.post("/ipfs/pin")
+def pin_manifest_to_ipfs(req: IpfsPinRequest):
+    res = upload_to_ipfs(req.manifest)
+    return {"status": "SUCCESS", **res}

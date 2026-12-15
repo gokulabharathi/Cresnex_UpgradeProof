@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { ethers } from "ethers";
 import { VerificationData, SignerState } from "../types";
 import { useWeb3 } from "../context/Web3Context";
+import {
+  DEFAULT_SEPOLIA_ADDRESSES,
+  UPGRADE_GATE_ABI,
+  TIMELOCK_MANAGER_ABI
+} from "../contracts/UpgradeGate";
 
 interface GovernancePortalProps {
   verificationResult: VerificationData | null;
@@ -11,6 +17,8 @@ interface GovernancePortalProps {
   timelockStatus: string;
   setTimelockStatus: (status: "IDLE" | "TIMELOCK_SCHEDULED" | "UPGRADE_EXECUTED") => void;
   proposalId?: string | null;
+  proxyAddress?: string;
+  v2Address?: string;
   backendOnline?: boolean;
   apiBase?: string;
 }
@@ -22,6 +30,8 @@ export default function GovernancePortal({
   timelockStatus,
   setTimelockStatus,
   proposalId,
+  proxyAddress = "0x71C7656A2ab8912eF01231a4091A8095C233410",
+  v2Address = "0x3F17b3C5e378A6d2460621A5cE4122d640f098F2",
   backendOnline = false,
   apiBase = "http://localhost:8000"
 }: GovernancePortalProps) {
@@ -30,7 +40,13 @@ export default function GovernancePortal({
   const [countdown, setCountdown] = useState<number>(10);
   const [txHash, setTxHash] = useState<string>("");
   const [isSigningMetaMask, setIsSigningMetaMask] = useState<boolean>(false);
+  const [isSendingOnchain, setIsSendingOnchain] = useState<boolean>(false);
   const [metaMaskSignError, setMetaMaskSignError] = useState<string | null>(null);
+
+  const [executionMode, setExecutionMode] = useState<"SIMULATION" | "ONCHAIN">("SIMULATION");
+  const [gateAddress, setGateAddress] = useState<string>(DEFAULT_SEPOLIA_ADDRESSES.upgradeGate);
+  const [timelockAddress, setTimelockAddress] = useState<string>(DEFAULT_SEPOLIA_ADDRESSES.timelock);
+  const [manifestRegisteredOnchain, setManifestRegisteredOnchain] = useState<boolean>(false);
 
   const baseSigners: SignerState[] = [
     { address: "0x8b32A2981329C1E19d7d4F0c13f640e340F5E890", name: "Signer #1 (Protocol Lead)", role: "Deployer Admin", signed: signatures.includes("0x8b32A2981329C1E19d7d4F0c13f640e340F5E890") },
@@ -39,7 +55,7 @@ export default function GovernancePortal({
   ];
 
   const signers = [...baseSigners];
-  if (account && !signers.some(s => s.address.toLowerCase() === account.toLowerCase())) {
+  if (account && !signers.some((s) => s.address.toLowerCase() === account.toLowerCase())) {
     signers.push({
       address: account,
       name: "Connected Signer (You)",
@@ -51,6 +67,14 @@ export default function GovernancePortal({
   const requiredThreshold = 2;
   const isQuorumReached = signatures.length >= requiredThreshold;
   const isSafe = verificationResult?.is_safe ?? false;
+  const decision = verificationResult?.decision || (isSafe ? "PASS" : "BLOCK");
+  const isBlocked = decision === "BLOCK" || !isSafe;
+
+  const proposalBytes32 = ethers.keccak256(ethers.toUtf8Bytes(proposalId || "prop-default"));
+  const manifestBytes32 =
+    verificationResult?.manifest_hash && verificationResult.manifest_hash.length === 66
+      ? verificationResult.manifest_hash
+      : ethers.keccak256(ethers.toUtf8Bytes(verificationResult?.manifest_hash || "manifest"));
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -62,8 +86,50 @@ export default function GovernancePortal({
     return () => clearInterval(timer);
   }, [timelockStatus, countdown]);
 
+  const handleRegisterManifestOnchain = async () => {
+    setMetaMaskSignError(null);
+    if (!signer || !ethers.isAddress(gateAddress)) {
+      setMetaMaskSignError("Connect MetaMask on Sepolia and enter a valid UpgradeGate contract address.");
+      return;
+    }
+    try {
+      setIsSendingOnchain(true);
+      const gate = new ethers.Contract(gateAddress, UPGRADE_GATE_ABI, signer);
+      const tx = await gate.registerVerifiedManifest(proposalBytes32, manifestBytes32, true);
+      await tx.wait();
+      setManifestRegisteredOnchain(true);
+      setTxHash(tx.hash);
+    } catch (err: any) {
+      setMetaMaskSignError(err?.shortMessage || err?.message || "On-chain manifest registration failed.");
+    } finally {
+      setIsSendingOnchain(false);
+    }
+  };
+
   const handleScheduleTimelock = async () => {
+    setMetaMaskSignError(null);
     const delaySeconds = delayMode === "INSTANT" ? 10 : 172800;
+
+    if (executionMode === "ONCHAIN") {
+      if (!signer || !ethers.isAddress(timelockAddress)) {
+        setMetaMaskSignError("Enter a valid TimelockManager address and connect MetaMask on Sepolia.");
+        return;
+      }
+      try {
+        setIsSendingOnchain(true);
+        const tl = new ethers.Contract(timelockAddress, TIMELOCK_MANAGER_ABI, signer);
+        const tx = await tl.schedule(proposalBytes32, delaySeconds);
+        await tx.wait();
+        setTxHash(tx.hash);
+      } catch (err: any) {
+        setMetaMaskSignError(err?.shortMessage || err?.message || "Timelock schedule transaction failed.");
+        setIsSendingOnchain(false);
+        return;
+      } finally {
+        setIsSendingOnchain(false);
+      }
+    }
+
     if (backendOnline && proposalId) {
       try {
         await fetch(`${apiBase}/api/contracts/governance/schedule`, {
@@ -83,7 +149,29 @@ export default function GovernancePortal({
   };
 
   const handleExecuteUpgrade = async () => {
-    const generatedHash = "0x9e81f72a41d08c52089b3f11a45e7d91a920b72c9103e481df9001b2a95c89f2";
+    setMetaMaskSignError(null);
+    let finalHash = `0x${ethers.keccak256(ethers.toUtf8Bytes(`${proposalBytes32}-${Date.now()}`)).slice(2)}`;
+
+    if (executionMode === "ONCHAIN") {
+      if (!signer || !ethers.isAddress(gateAddress) || !ethers.isAddress(proxyAddress) || !ethers.isAddress(v2Address)) {
+        setMetaMaskSignError("Valid UpgradeGate, Proxy, and V2 Implementation addresses are required for on-chain execution.");
+        return;
+      }
+      try {
+        setIsSendingOnchain(true);
+        const gate = new ethers.Contract(gateAddress, UPGRADE_GATE_ABI, signer);
+        const tx = await gate.executeUpgrade(proxyAddress, v2Address, proposalBytes32, manifestBytes32, "0x");
+        await tx.wait();
+        finalHash = tx.hash;
+      } catch (err: any) {
+        setMetaMaskSignError(err?.shortMessage || err?.message || "UpgradeGate.executeUpgrade failed.");
+        setIsSendingOnchain(false);
+        return;
+      } finally {
+        setIsSendingOnchain(false);
+      }
+    }
+
     if (backendOnline && proposalId) {
       try {
         const res = await fetch(`${apiBase}/api/contracts/governance/execute`, {
@@ -91,12 +179,12 @@ export default function GovernancePortal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             proposal_id: proposalId,
-            tx_hash: generatedHash
+            tx_hash: finalHash
           })
         });
         if (res.ok) {
           const data = await res.json();
-          setTxHash(data.proposal?.execution_tx_hash || generatedHash);
+          setTxHash(data.proposal?.execution_tx_hash || finalHash);
           setTimelockStatus("UPGRADE_EXECUTED");
           return;
         }
@@ -105,7 +193,7 @@ export default function GovernancePortal({
       }
     }
     setTimelockStatus("UPGRADE_EXECUTED");
-    setTxHash(generatedHash);
+    setTxHash(finalHash);
   };
 
   const handleMetaMaskSign = async (addr: string) => {
@@ -117,16 +205,24 @@ export default function GovernancePortal({
 
     try {
       setIsSigningMetaMask(true);
-      const manifestHash = verificationResult?.manifest_hash || "0x9e81f72a41d08c52089b3f11a45e7d91";
-      const message = `Cresnex UpgradeProof Safety Manifest Sign-Off\nManifest: ${manifestHash}\nNetwork: Sepolia Testnet (11155111)\nSigner: ${addr}`;
-      const sig = await signer.signMessage(message);
-      onSignProposal(addr, sig);
+      if (executionMode === "ONCHAIN" && ethers.isAddress(gateAddress)) {
+        const gate = new ethers.Contract(gateAddress, UPGRADE_GATE_ABI, signer);
+        const tx = await gate.signUpgradeProposal(proposalBytes32, manifestBytes32);
+        await tx.wait();
+        setTxHash(tx.hash);
+        onSignProposal(addr, tx.hash);
+      } else {
+        const manifestHash = verificationResult?.manifest_hash || "0x9e81f72a41d08c52089b3f11a45e7d91";
+        const message = `Cresnex UpgradeProof Safety Manifest Sign-Off\nManifest: ${manifestHash}\nNetwork: Sepolia Testnet (11155111)\nSigner: ${addr}`;
+        const sig = await signer.signMessage(message);
+        onSignProposal(addr, sig);
+      }
     } catch (err: any) {
       console.error("MetaMask sign error:", err);
       if (err.code === 4001) {
         setMetaMaskSignError("Signature request rejected in MetaMask.");
       } else {
-        setMetaMaskSignError(err.message || "Failed to sign message.");
+        setMetaMaskSignError(err?.shortMessage || err?.message || "Failed to sign message.");
       }
     } finally {
       setIsSigningMetaMask(false);
@@ -139,7 +235,7 @@ export default function GovernancePortal({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div>
           <div className="flex items-center space-x-2">
-            <h2 className="text-lg font-bold text-slate-100">Multi-Party Approval Board & Timelock Enforcement Gate</h2>
+            <h2 className="text-lg font-bold text-slate-100">Module 7 & 8: Governance Approval & UpgradeGate</h2>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                 timelockStatus === "UPGRADE_EXECUTED"
@@ -149,29 +245,91 @@ export default function GovernancePortal({
                   : "bg-blue-500/20 text-blue-400 border-blue-500/30"
               }`}
             >
-              Status: {timelockStatus}
+              Decision: {decision} · {timelockStatus}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Collect off-chain M-of-N signatures on the Upgrade Safety Manifest hash and queue contract on `TimelockManager.sol` on Sepolia.
+            Enforces PASS / WARNING / BLOCK decision, collects 2-of-N signatures on the Safety Manifest, and schedules execution via `TimelockManager.sol` & `UpgradeGate.sol`.
           </p>
         </div>
 
-        {isConnected && (
-          <div className="flex items-center space-x-2">
-            <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${isCorrectNetwork ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}`}>
-              {isCorrectNetwork ? "Sepolia Connected ✓" : `Wrong Net: ${currentNetworkName}`}
-            </span>
+        <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setExecutionMode("SIMULATION")}
+              className={`px-2.5 py-1 rounded font-bold transition-all ${
+                executionMode === "SIMULATION" ? "bg-blue-600 text-white" : "text-slate-400"
+              }`}
+            >
+              Backend + EIP-712
+            </button>
+            <button
+              type="button"
+              onClick={() => setExecutionMode("ONCHAIN")}
+              className={`px-2.5 py-1 rounded font-bold transition-all ${
+                executionMode === "ONCHAIN" ? "bg-emerald-600 text-white" : "text-slate-400"
+              }`}
+            >
+              On-Chain Sepolia
+            </button>
           </div>
-        )}
+
+          {isConnected && (
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${isCorrectNetwork ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}`}>
+              {isCorrectNetwork ? "Sepolia ✓" : currentNetworkName}
+            </span>
+          )}
+        </div>
       </div>
 
-      {!isSafe && (
+      {/* On-Chain Sepolia Contract Address Inputs */}
+      {executionMode === "ONCHAIN" && (
+        <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="space-y-1">
+              <label className="text-slate-400 font-semibold">Deployed UpgradeGate.sol Address (Sepolia)</label>
+              <input
+                type="text"
+                value={gateAddress}
+                onChange={(e) => setGateAddress(e.target.value)}
+                placeholder="0x... (UpgradeGate contract)"
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 font-mono text-slate-200 outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-slate-400 font-semibold">Deployed TimelockManager.sol Address (Sepolia)</label>
+              <input
+                type="text"
+                value={timelockAddress}
+                onChange={(e) => setTimelockAddress(e.target.value)}
+                placeholder="0x... (TimelockManager contract)"
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 font-mono text-slate-200 outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-400 font-mono">
+              bytes32 Proposal: {proposalBytes32.slice(0, 14)}... · Manifest: {manifestBytes32.slice(0, 14)}...
+            </span>
+            <button
+              type="button"
+              onClick={handleRegisterManifestOnchain}
+              disabled={isBlocked || isSendingOnchain || manifestRegisteredOnchain}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40"
+            >
+              {manifestRegisteredOnchain ? "✓ Manifest Registered On-Chain" : "1. Register Manifest on UpgradeGate"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isBlocked && (
         <div className="bg-rose-950/40 border border-rose-500/50 rounded-xl p-4 text-rose-200 text-xs flex items-center space-x-3">
           <div className="text-xl">🛑</div>
           <div>
-            <span className="font-bold block text-rose-300">Governance Signing Disabled</span>
-            <span>You must run the 8-Point Verification Engine on a verified safe upgrade scenario before multi-sig signing can begin.</span>
+            <span className="font-bold block text-rose-300">Decision: BLOCK — Governance Signing Disabled</span>
+            <span>You must run the 8-Point Verification Engine on a PASS or WARNING upgrade before multi-sig signing can begin.</span>
           </div>
         </div>
       )}
@@ -242,8 +400,8 @@ export default function GovernancePortal({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => (isUserAccount ? handleMetaMaskSign(s.address) : onSignProposal(s.address))}
-                          disabled={!isSafe || isSigningMetaMask}
+                          onClick={() => (isUserAccount ? handleMetaMaskSign(s.address) : onSignProposal(s.address, "eip712-signer-approval"))}
+                          disabled={isBlocked || isSigningMetaMask}
                           className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 disabled:opacity-40 flex items-center space-x-1"
                         >
                           {isSigningMetaMask && isUserAccount ? (
@@ -301,10 +459,10 @@ export default function GovernancePortal({
                 <button
                   type="button"
                   onClick={handleScheduleTimelock}
-                  disabled={!isQuorumReached}
+                  disabled={!isQuorumReached || isBlocked || isSendingOnchain}
                   className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white text-xs font-bold transition-all disabled:opacity-40 shadow-lg shadow-amber-500/10"
                 >
-                  Queue Timelock Operation
+                  {isSendingOnchain ? "Submitting Tx..." : "Queue Timelock Operation"}
                 </button>
               </div>
             )}
@@ -325,10 +483,10 @@ export default function GovernancePortal({
                 <button
                   type="button"
                   onClick={handleExecuteUpgrade}
-                  disabled={countdown > 0}
+                  disabled={countdown > 0 || isSendingOnchain}
                   className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold transition-all disabled:opacity-40 shadow-lg shadow-purple-600/20"
                 >
-                  Execute Proxy Upgrade
+                  {isSendingOnchain ? "Executing On-Chain..." : "Execute Proxy Upgrade"}
                 </button>
               </div>
             )}
@@ -342,6 +500,16 @@ export default function GovernancePortal({
                 <div className="font-mono text-[10px] text-slate-400 break-all bg-slate-950/60 p-2 rounded-lg border border-slate-800">
                   Tx: {txHash}
                 </div>
+                {executionMode === "ONCHAIN" && txHash && (
+                  <a
+                    href={`https://sepolia.etherscan.io/tx/${txHash}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block text-xs font-bold text-cyan-400 underline"
+                  >
+                    View on Sepolia Etherscan ↗
+                  </a>
+                )}
               </div>
             )}
           </div>

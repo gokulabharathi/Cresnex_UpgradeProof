@@ -7,17 +7,50 @@ interface CustomCodeModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAnalyzeCustomCode: (v1Code: string, v2Code: string) => void;
+  apiBase?: string;
+  selectedNetwork?: string;
 }
 
 export default function CustomCodeModal({
   isOpen,
   onClose,
-  onAnalyzeCustomCode
+  onAnalyzeCustomCode,
+  apiBase = "http://localhost:8000",
+  selectedNetwork = "Sepolia Testnet"
 }: CustomCodeModalProps) {
   const [v1Code, setV1Code] = useState<string>(CODE_SNIPPET_V1);
   const [v2Code, setV2Code] = useState<string>(CODE_SNIPPET_V2_SAFE);
+  const [fetchAddr, setFetchAddr] = useState<string>("");
+  const [fetchTarget, setFetchTarget] = useState<"V1" | "V2">("V1");
+  const [fetchMsg, setFetchMsg] = useState<string | null>(null);
+  const [isFetching, setIsFetching] = useState<boolean>(false);
 
   if (!isOpen) return null;
+
+  const handleFetchSourcify = async () => {
+    if (!fetchAddr.trim()) return;
+    setIsFetching(true);
+    setFetchMsg(null);
+    try {
+      const res = await fetch(`${apiBase}/api/contracts/fetch-source`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ network: selectedNetwork, address: fetchAddr.trim() })
+      });
+      const data = await res.json();
+      if (data.found && data.source_code) {
+        if (fetchTarget === "V1") setV1Code(data.source_code);
+        else setV2Code(data.source_code);
+        setFetchMsg(`Loaded ${data.file_name || "contract"} (${data.match_type})`);
+      } else {
+        setFetchMsg(data.error || "Source not found on Sourcify.");
+      }
+    } catch {
+      setFetchMsg("Backend offline or Sourcify unreachable.");
+    } finally {
+      setIsFetching(false);
+    }
+  };
 
   const handleLoadUnsafePreset = () => {
     setV2Code(CODE_SNIPPET_V2_UNSAFE);
@@ -72,6 +105,34 @@ export default function CustomCodeModal({
             </div>
           </div>
 
+          {/* Fetch Verified Source from Sourcify */}
+          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <select
+              value={fetchTarget}
+              onChange={(e) => setFetchTarget(e.target.value as "V1" | "V2")}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 font-bold"
+            >
+              <option value="V1">Load into V1</option>
+              <option value="V2">Load into V2</option>
+            </select>
+            <input
+              type="text"
+              value={fetchAddr}
+              onChange={(e) => setFetchAddr(e.target.value)}
+              placeholder={`Enter verified contract address on ${selectedNetwork} (0x...)`}
+              className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 outline-none focus:border-cyan-500"
+            />
+            <button
+              type="button"
+              onClick={handleFetchSourcify}
+              disabled={isFetching}
+              className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-xs font-bold disabled:opacity-50"
+            >
+              {isFetching ? "Fetching..." : "Fetch Sourcify Source"}
+            </button>
+          </div>
+          {fetchMsg && <p className="text-[11px] font-mono text-cyan-400">{fetchMsg}</p>}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* V1 Code Editor */}
             <div className="space-y-2">
@@ -99,6 +160,34 @@ export default function CustomCodeModal({
               />
             </div>
           </div>
+
+          {/* Fetch Verified Source from Sourcify */}
+          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <select
+              value={fetchTarget}
+              onChange={(e) => setFetchTarget(e.target.value as "V1" | "V2")}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 font-bold"
+            >
+              <option value="V1">Load into V1</option>
+              <option value="V2">Load into V2</option>
+            </select>
+            <input
+              type="text"
+              value={fetchAddr}
+              onChange={(e) => setFetchAddr(e.target.value)}
+              placeholder={`Enter verified contract address on ${selectedNetwork} (0x...)`}
+              className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 outline-none focus:border-cyan-500"
+            />
+            <button
+              type="button"
+              onClick={handleFetchSourcify}
+              disabled={isFetching}
+              className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-xs font-bold disabled:opacity-50"
+            >
+              {isFetching ? "Fetching..." : "Fetch Sourcify Source"}
+            </button>
+          </div>
+          {fetchMsg && <p className="text-[11px] font-mono text-cyan-400">{fetchMsg}</p>}
         </div>
 
         {/* Footer */}

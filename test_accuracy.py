@@ -576,7 +576,13 @@ contract DemoV2 is Initializable, OwnableUpgradeable {
     assert body["verification_data"]["ctvd"]["is_safe"] is True
     assert body["verification_data"]["proxy_relationship"]["is_safe"] is True
     assert body["verification_data"]["initializers"]["reinitializer_version"] == 2
+    assert any(l["name"].startswith("test_Behavioural_") for l in body["verification_data"]["foundry"]["logs"])
     pid = body["proposal_id"]
+
+    # Check IPFS CIDv0 pinning endpoint
+    r_pin = client.post("/api/contracts/ipfs/pin", json={"proposal_id": pid, "manifest": body["manifest"]})
+    assert r_pin.status_code == 200
+    assert r_pin.json()["cid"].startswith("Qm")
 
     # Check WARNING decision (pragma compiler version differs cleanly)
     warn_v2 = safe_v2.replace("pragma solidity ^0.8.20;", "pragma solidity ^0.8.24;")
