@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { ScenarioType, TabType, VerificationData, StorageItem, ABIItem } from "../types";
+import React, { useState, useEffect, useCallback } from "react";
+import { ScenarioType, TabType, VerificationData, StorageItem, ABIItem, LiveProposalItem } from "../types";
 import {
   V1_STORAGE_PRESET,
   V2_SAFE_STORAGE_PRESET,
@@ -28,6 +28,7 @@ import VerificationOverview from "../components/VerificationOverview";
 import StorageDiffVisualizer from "../components/StorageDiffVisualizer";
 import AbiInspector from "../components/AbiInspector";
 import InitializerGuard from "../components/InitializerGuard";
+import CtvdVulnerabilityViewer from "../components/CtvdVulnerabilityViewer";
 import FoundryTestRunner from "../components/FoundryTestRunner";
 import ManifestViewer from "../components/ManifestViewer";
 import GovernancePortal from "../components/GovernancePortal";
@@ -54,12 +55,20 @@ export default function Dashboard() {
   const [v1Address, setV1Address] = useState<string>("0x8b32A2981329C1E19d7d4F0c13f640e340F5E890");
   const [v2Address, setV2Address] = useState<string>("0x3F17b3C5e378A6d2460621A5cE4122d640f098F2");
 
-  const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  const [apiBase, setApiBase] = useState<string>(process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000");
+  const [verifyOnchain, setVerifyOnchain] = useState<boolean>(false);
 
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [verificationResult, setVerificationResult] = useState<VerificationData | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
   const [proposalId, setProposalId] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<LiveProposalItem[]>([]);
+  const [stats, setStats] = useState<{ total_upgrades: number; executed: number; blocked: number; pending: number }>({
+    total_upgrades: 0,
+    executed: 0,
+    blocked: 0,
+    pending: 0
+  });
 
   // Multi-sig and Governance State
   const [signatures, setSignatures] = useState<string[]>([]);
@@ -82,14 +91,53 @@ export default function Dashboard() {
   const [parsedV1Abi, setParsedV1Abi] = useState<ABIItem[] | null>(null);
   const [parsedV2Abi, setParsedV2Abi] = useState<ABIItem[] | null>(null);
 
-  // Check if FastAPI backend is online on mount
+  const refreshHistory = useCallback(async (baseUrl: string) => {
+    try {
+      const [pRes, sRes] = await Promise.all([
+        fetch(`${baseUrl}/api/contracts/proposals`),
+        fetch(`${baseUrl}/api/contracts/stats`)
+      ]);
+      if (pRes.ok) {
+        const list = await pRes.json();
+        if (Array.isArray(list)) setProposals(list);
+      }
+      if (sRes.ok) {
+        const st = await sRes.json();
+        if (st && typeof st.total_upgrades === "number") setStats(st);
+      }
+    } catch {
+      // Ignore network errors when backend is offline
+    }
+  }, []);
+
+  // Load saved settings & check if FastAPI backend is online on mount
   useEffect(() => {
-    fetch(`${API_BASE}/`)
+    let resolvedBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    try {
+      const saved = localStorage.getItem("cresnex_settings");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.apiUrl) {
+          resolvedBase = parsed.apiUrl;
+          setApiBase(parsed.apiUrl);
+        }
+        if (typeof parsed.verifyOnchain === "boolean") {
+          setVerifyOnchain(parsed.verifyOnchain);
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+
+    fetch(`${resolvedBase}/`)
       .then((res) => {
-        if (res.ok) setBackendOnline(true);
+        if (res.ok) {
+          setBackendOnline(true);
+          refreshHistory(resolvedBase);
+        }
       })
       .catch(() => setBackendOnline(false));
-  }, [API_BASE]);
+  }, [refreshHistory]);
 
   // Active layouts & ABIs (dynamic parsed results take precedence in CUSTOM mode or when returned by backend)
   const v1Storage: StorageItem[] =
@@ -113,9 +161,15 @@ export default function Dashboard() {
   const handleRunVerification = async (
     overrideScenario?: ScenarioType,
     overrideV1Code?: string,
-    overrideV2Code?: string
+    overrideV2Code?: string,
+    overrideMeta?: { proxy?: string; v1?: string; v2?: string; network?: string }
   ) => {
     const scenario = overrideScenario ?? activeScenario;
+    const effProxy = overrideMeta?.proxy ?? proxyAddress;
+    const effV1 = overrideMeta?.v1 ?? v1Address;
+    const effV2 = overrideMeta?.v2 ?? v2Address;
+    const effNet = overrideMeta?.network ?? selectedNetwork;
+
     setIsVerifying(true);
     setViewMode("ANALYSIS");
     setSignatures([]);
@@ -146,7 +200,10 @@ export default function Dashboard() {
       const payload = {
         title: isCustom ? "Custom Solidity Upgrade Verification" : "Proxy Upgrade Verification",
         description: "Automated 8-point proxy upgrade inspection",
-        proxy_address: proxyAddress,
+        network: effNet,
+        proxy_address: effProxy,
+        v1_address: effV1,
+        v2_address: effV2,
         v1_contract_name: isCustom ? "CustomVaultV1.sol" : "MockVaultV1.sol",
         v2_contract_name: isCustom
           ? "CustomVaultV2.sol"
@@ -159,10 +216,11 @@ export default function Dashboard() {
         v2_storage_layout: reqV2Storage,
         v1_abi: reqV1Abi,
         v2_abi: reqV2Abi,
-        parse_from_source: isCustom
+        parse_from_source: isCustom,
+        verify_onchain: verifyOnchain
       };
 
-      const res = await fetch(`${API_BASE}/api/contracts/verify-upgrade`, {
+      const res = await fetch(`${apiBase}/api/contracts/verify-upgrade`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
@@ -181,6 +239,7 @@ export default function Dashboard() {
         if (data.verification_data) {
           setVerificationResult(data.verification_data);
           setIsVerifying(false);
+          refreshHistory(apiBase);
           return;
         }
       }
@@ -190,19 +249,38 @@ export default function Dashboard() {
 
     // Fallback simulation delay when backend is offline
     setTimeout(() => {
-      if (scenario === "SAFE") {
-        setVerificationResult(SAFE_VERIFICATION_RESULT);
-      } else {
-        setVerificationResult(UNSAFE_VERIFICATION_RESULT);
-      }
+      const fallbackResult = scenario === "SAFE" ? SAFE_VERIFICATION_RESULT : UNSAFE_VERIFICATION_RESULT;
+      setVerificationResult(fallbackResult);
+      const localItem: LiveProposalItem = {
+        id: `local-${Date.now()}`,
+        title: "Local Simulation Verification",
+        network: effNet,
+        proxy_address: effProxy,
+        v1_address: effV1,
+        v2_address: effV2,
+        v1_contract_name: v1ContractName,
+        v2_contract_name: v2ContractName,
+        decision: fallbackResult.is_safe ? "PASS" : "BLOCK",
+        status: fallbackResult.verdict,
+        risk_score: fallbackResult.risk_score,
+        created_at: new Date().toISOString(),
+        verification_data: fallbackResult
+      };
+      setProposals((prev) => [localItem, ...prev]);
+      setStats((prev) => ({
+        total_upgrades: prev.total_upgrades + 1,
+        executed: prev.executed + (fallbackResult.is_safe ? 1 : 0),
+        blocked: prev.blocked + (fallbackResult.is_safe ? 0 : 1),
+        pending: prev.pending
+      }));
       setIsVerifying(false);
-    }, 800);
+    }, 600);
   };
 
   const handleSignProposal = async (signerAddress: string, signature = "eip712-signature") => {
     if (backendOnline && proposalId) {
       try {
-        await fetch(`${API_BASE}/api/contracts/governance/sign`, {
+        await fetch(`${apiBase}/api/contracts/governance/sign`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -211,6 +289,7 @@ export default function Dashboard() {
             signature
           })
         });
+        refreshHistory(apiBase);
       } catch (e) {
         console.warn("Backend sign sync failed:", e);
       }
@@ -234,9 +313,10 @@ export default function Dashboard() {
     { id: "STORAGE", label: "Storage Slot Matrix", icon: "📊" },
     { id: "ABI", label: "ABI & Selector Inspector", icon: "⚡" },
     { id: "INITIALIZER", label: "Initializer & Access Control", icon: "🛡️" },
-    { id: "FOUNDRY", label: "Foundry Fuzzing Suite", icon: "🧪" },
+    { id: "CTVD", label: "CTVD & Slither Graph", icon: "🕸️" },
+    { id: "FOUNDRY", label: "Behavioural & Foundry", icon: "🧪" },
     { id: "MANIFEST", label: "Safety Manifest", icon: "📜" },
-    { id: "GOVERNANCE", label: "Multi-Sig & Timelock", icon: "🏛️" }
+    { id: "GOVERNANCE", label: "Decision & Governance", icon: "🏛️" }
   ];
 
   return (
@@ -394,6 +474,16 @@ export default function Dashboard() {
                   setV2Address={setV2Address}
                   selectedNetwork={selectedNetwork}
                   setSelectedNetwork={setSelectedNetwork}
+                  activeScenario={activeScenario}
+                  onSelectScenario={(s) => {
+                    setActiveScenario(s);
+                    setVerificationResult(null);
+                    setV1ContractName("MockVaultV1.sol");
+                    setV2ContractName(s === "SAFE" ? "MockVaultV2.sol" : "MockVaultV2_Broken.sol");
+                  }}
+                  onOpenCustomCode={() => setIsCustomCodeModalOpen(true)}
+                  verifyOnchain={verifyOnchain}
+                  setVerifyOnchain={setVerifyOnchain}
                   onAnalyze={() => handleRunVerification()}
                   isVerifying={isVerifying}
                 />
@@ -407,14 +497,45 @@ export default function Dashboard() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2">
                 <RecentUpgradesTable
-                  onSelectUpgrade={(p) => {
-                    setProxyAddress(p);
-                    handleRunVerification();
+                  proposals={proposals}
+                  onSelectProposal={(item) => {
+                    setProxyAddress(item.proxy_address);
+                    if (item.v1_address) setV1Address(item.v1_address);
+                    if (item.v2_address) setV2Address(item.v2_address);
+                    if (item.network) setSelectedNetwork(item.network);
+                    setV1ContractName(item.v1_contract_name || "MockVaultV1.sol");
+                    setV2ContractName(item.v2_contract_name || "MockVaultV2.sol");
+                    setProposalId(item.id);
+                    setSignatures((item.signatures || []).map((s) => s.signer_address));
+                    setTimelockStatus(
+                      item.status === "UPGRADE_EXECUTED"
+                        ? "UPGRADE_EXECUTED"
+                        : item.timelock_status === "SCHEDULED"
+                        ? "TIMELOCK_SCHEDULED"
+                        : "IDLE"
+                    );
+                    if (item.verification_data) {
+                      setVerificationResult(item.verification_data);
+                      setViewMode("ANALYSIS");
+                      setActiveAnalysisTab("OVERVIEW");
+                    } else {
+                      handleRunVerification(undefined, undefined, undefined, {
+                        proxy: item.proxy_address,
+                        v1: item.v1_address,
+                        v2: item.v2_address,
+                        network: item.network
+                      });
+                    }
                   }}
                 />
               </div>
               <div className="lg:col-span-1">
-                <SecurityStats />
+                <SecurityStats
+                  totalUpgrades={stats.total_upgrades}
+                  executedCount={stats.executed}
+                  blockedCount={stats.blocked}
+                  pendingCount={stats.pending}
+                />
               </div>
             </div>
           </main>
@@ -488,7 +609,15 @@ export default function Dashboard() {
               />
             )}
 
-            {/* Tab 5: Foundry Test Runner */}
+            {/* Tab 5: CTVD & Slither Graph */}
+            {activeAnalysisTab === "CTVD" && (
+              <CtvdVulnerabilityViewer
+                verificationResult={verificationResult}
+                activeScenario={activeScenario}
+              />
+            )}
+
+            {/* Tab 6: Foundry Test Runner */}
             {activeAnalysisTab === "FOUNDRY" && (
               <FoundryTestRunner
                 verificationResult={verificationResult}
@@ -509,10 +638,13 @@ export default function Dashboard() {
                 signatures={signatures}
                 onSignProposal={handleSignProposal}
                 timelockStatus={timelockStatus}
-                setTimelockStatus={setTimelockStatus}
+                setTimelockStatus={(st) => {
+                  setTimelockStatus(st);
+                  refreshHistory(apiBase);
+                }}
                 proposalId={proposalId}
                 backendOnline={backendOnline}
-                apiBase={API_BASE}
+                apiBase={apiBase}
               />
             )}
           </main>
@@ -537,9 +669,12 @@ export default function Dashboard() {
       <ContractExplorerModal
         isOpen={isExplorerModalOpen}
         onClose={() => setIsExplorerModalOpen(false)}
-        onSelectProxy={(p) => {
-          setProxyAddress(p);
-          handleRunVerification();
+        onSelectContract={(c) => {
+          setProxyAddress(c.proxy);
+          setV1Address(c.v1);
+          setV2Address(c.v2);
+          setSelectedNetwork(c.network);
+          handleRunVerification(undefined, undefined, undefined, c);
         }}
       />
 
@@ -547,6 +682,20 @@ export default function Dashboard() {
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
         backendOnline={backendOnline}
+        apiUrl={apiBase}
+        verifyOnchain={verifyOnchain}
+        onSaveSettings={(cfg) => {
+          setApiBase(cfg.apiUrl);
+          setVerifyOnchain(cfg.verifyOnchain);
+          fetch(`${cfg.apiUrl}/`)
+            .then((res) => {
+              if (res.ok) {
+                setBackendOnline(true);
+                refreshHistory(cfg.apiUrl);
+              }
+            })
+            .catch(() => setBackendOnline(false));
+        }}
       />
 
       <DocumentationModal

@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { useWeb3 } from "../context/Web3Context";
 
+import { ScenarioType } from "../types";
+
 interface StartUpgradeFormProps {
   proxyAddress: string;
   setProxyAddress: (addr: string) => void;
@@ -12,6 +14,11 @@ interface StartUpgradeFormProps {
   setV2Address: (addr: string) => void;
   selectedNetwork: string;
   setSelectedNetwork: (net: string) => void;
+  activeScenario: ScenarioType;
+  onSelectScenario: (s: ScenarioType) => void;
+  onOpenCustomCode: () => void;
+  verifyOnchain: boolean;
+  setVerifyOnchain: (v: boolean) => void;
   onAnalyze: () => void;
   isVerifying: boolean;
 }
@@ -25,6 +32,11 @@ export default function StartUpgradeForm({
   setV2Address,
   selectedNetwork,
   setSelectedNetwork,
+  activeScenario,
+  onSelectScenario,
+  onOpenCustomCode,
+  verifyOnchain,
+  setVerifyOnchain,
   onAnalyze,
   isVerifying
 }: StartUpgradeFormProps) {
@@ -197,6 +209,56 @@ export default function StartUpgradeForm({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Contract Scenario & On-Chain Check Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#090d16] border border-slate-800/80">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold text-slate-400">Implementation Source:</span>
+          <button
+            type="button"
+            onClick={() => onSelectScenario("SAFE")}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+              activeScenario === "SAFE"
+                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                : "bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200"
+            }`}
+          >
+            ✓ Safe Vault V1→V2
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectScenario("UNSAFE")}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+              activeScenario === "UNSAFE"
+                ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                : "bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200"
+            }`}
+          >
+            ⚠️ Vulnerable V1→V2
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCustomCode}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+              activeScenario === "CUSTOM"
+                ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
+                : "bg-slate-900 text-cyan-400 border-slate-800 hover:border-cyan-500/40"
+            }`}
+          >
+            Paste Custom Solidity
+          </button>
+        </div>
+
+        <label className="flex items-center space-x-2 text-[11px] text-slate-300 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={verifyOnchain}
+            onChange={(e) => setVerifyOnchain(e.target.checked)}
+            className="h-3.5 w-3.5 rounded bg-slate-900 border-slate-700 text-blue-500 focus:ring-0"
+          />
+          <span>Verify ERC-1967 slot via RPC</span>
+        </label>
       </div>
 
       {/* Primary Submit Button */}

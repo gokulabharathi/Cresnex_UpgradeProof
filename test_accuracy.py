@@ -3,14 +3,20 @@ import sys
 import json
 from typing import List, Dict, Any
 
+os.environ["DATABASE_URL"] = "sqlite:///./test_bench.db"
+if os.path.exists("test_bench.db"):
+    os.remove("test_bench.db")
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "backend"))
 
 from fastapi.testclient import TestClient
 from main import app
 from services.analyzer import UpgradeSafetyAnalyzer
+from services.ctvd import CTVDVulnerabilityEngine
 from services.solidity_parser import SoliditySourceParser
 from services.foundry_runner import FoundrySecurityRunner
 from services.manifest import SafetyManifestGenerator
+from services.proxy_validator import ProxyRelationshipValidator
 
 
 def test_keccak_selector_accuracy():
@@ -47,6 +53,7 @@ def evaluate_pair(v1_code: str, v2_code: str) -> Dict[str, Any]:
     abi_res = UpgradeSafetyAnalyzer.analyze_abi_compatibility(v1_abi, v2_abi)
     init_res = UpgradeSafetyAnalyzer.verify_initializers(v1_code, v2_code)
     access_res = UpgradeSafetyAnalyzer.detect_access_control_changes(v1_code, v2_code)
+    ctvd_res = CTVDVulnerabilityEngine.analyze(v1_code, v2_code)
     bytecode_res = UpgradeSafetyAnalyzer.verify_bytecode_hash(v1_code, v2_code)
 
     bundle = {
@@ -54,6 +61,7 @@ def evaluate_pair(v1_code: str, v2_code: str) -> Dict[str, Any]:
         "abi_compatibility": abi_res,
         "initializers": init_res,
         "access_control": access_res,
+        "ctvd": ctvd_res,
         "bytecode": bytecode_res,
     }
     foundry_res = FoundrySecurityRunner.run_security_tests("./contracts", bundle)
@@ -63,16 +71,18 @@ def evaluate_pair(v1_code: str, v2_code: str) -> Dict[str, Any]:
     )
     return {
         "is_safe": manifest["is_safe"],
+        "decision": manifest["decision"],
         "risk_score": manifest["risk_score"],
         "storage_safe": storage_res["is_safe"],
         "abi_safe": abi_res["is_safe"],
         "init_safe": init_res["is_safe"],
         "access_safe": access_res["is_safe"],
+        "ctvd_safe": ctvd_res["is_safe"],
     }
 
 
 def test_classification_accuracy():
-    print("\n=== 2. Upgrade Safety Classification Benchmark (14 Ground-Truth Cases) ===")
+    print("\n=== 2. Upgrade Safety Classification Benchmark (20 Ground-Truth Cases) ===")
 
     oz_v1 = """// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
@@ -338,6 +348,124 @@ contract VaultV2_NoAuth is Initializable, OwnableUpgradeable {
     function setYieldRate(uint256 _r) external { yieldRate = _r; }
 }""",
         },
+        {
+            "name": "Unsafe 10 (CTVD): Reentrancy CEI violation (call before state write)",
+            "expected_safe": False,
+            "v1": oz_v1,
+            "v2": """pragma solidity ^0.8.20;
+contract VaultV2_Reentrant is Initializable, OwnableUpgradeable {
+    uint256 public totalDeposits;
+    mapping(address => uint256) public balances;
+    bool public paused;
+    uint256[47] private __gap;
+    constructor() { _disableInitializers(); }
+    function initialize(address _owner) external initializer { __Ownable_init(_owner); }
+    function deposit() external payable { totalDeposits += msg.value; }
+    function setPaused(bool _p) external onlyOwner { paused = _p; }
+    function withdraw() external {
+        uint256 bal = balances[msg.sender];
+        (bool ok, ) = msg.sender.call{value: bal}("");
+        require(ok);
+        balances[msg.sender] = 0;
+    }
+}""",
+        },
+        {
+            "name": "Unsafe 11 (CTVD): Arbitrary delegatecall sink in V2",
+            "expected_safe": False,
+            "v1": oz_v1,
+            "v2": """pragma solidity ^0.8.20;
+contract VaultV2_Delegatecall is Initializable, OwnableUpgradeable {
+    uint256 public totalDeposits;
+    mapping(address => uint256) public balances;
+    bool public paused;
+    uint256[47] private __gap;
+    constructor() { _disableInitializers(); }
+    function initialize(address _owner) external initializer { __Ownable_init(_owner); }
+    function deposit() external payable { totalDeposits += msg.value; }
+    function setPaused(bool _p) external onlyOwner { paused = _p; }
+    function forward(address target, bytes calldata data) external onlyOwner {
+        (bool ok, ) = target.delegatecall(data);
+        require(ok);
+    }
+}""",
+        },
+        {
+            "name": "Unsafe 12 (CTVD): tx.origin authorization + unprotected _authorizeUpgrade",
+            "expected_safe": False,
+            "v1": oz_v1,
+            "v2": """pragma solidity ^0.8.20;
+contract VaultV2_UUPSBad is Initializable, OwnableUpgradeable, UUPSUpgradeable {
+    uint256 public totalDeposits;
+    mapping(address => uint256) public balances;
+    bool public paused;
+    uint256[47] private __gap;
+    constructor() { _disableInitializers(); }
+    function initialize(address _owner) external initializer { __Ownable_init(_owner); }
+    function deposit() external payable { totalDeposits += msg.value; }
+    function setPaused(bool _p) external onlyOwner { paused = _p; }
+    function checkOrigin() external view returns (bool) { return tx.origin == msg.sender; }
+    function _authorizeUpgrade(address newImpl) internal {}
+}""",
+        },
+        {
+            "name": "Safe 6 (CTVD): CEI-compliant withdraw (state updated BEFORE external call)",
+            "expected_safe": True,
+            "v1": oz_v1,
+            "v2": """pragma solidity ^0.8.20;
+contract VaultV2_CEISafe is Initializable, OwnableUpgradeable {
+    uint256 public totalDeposits;
+    mapping(address => uint256) public balances;
+    bool public paused;
+    uint256[47] private __gap;
+    constructor() { _disableInitializers(); }
+    function initialize(address _owner) external initializer { __Ownable_init(_owner); }
+    function deposit() external payable { totalDeposits += msg.value; }
+    function setPaused(bool _p) external onlyOwner { paused = _p; }
+    function withdraw() external {
+        uint256 bal = balances[msg.sender];
+        balances[msg.sender] = 0;
+        (bool ok, ) = msg.sender.call{value: bal}("");
+        require(ok);
+    }
+}""",
+        },
+        {
+            "name": "Unsafe 13 (CTVD): selfdestruct sink in implementation V2",
+            "expected_safe": False,
+            "v1": oz_v1,
+            "v2": """pragma solidity ^0.8.20;
+contract VaultV2_SelfDestruct is Initializable, OwnableUpgradeable {
+    uint256 public totalDeposits;
+    mapping(address => uint256) public balances;
+    bool public paused;
+    uint256[47] private __gap;
+    constructor() { _disableInitializers(); }
+    function initialize(address _owner) external initializer { __Ownable_init(_owner); }
+    function deposit() external payable { totalDeposits += msg.value; }
+    function setPaused(bool _p) external onlyOwner { paused = _p; }
+    function kill(address payable to) external onlyOwner { selfdestruct(to); }
+}""",
+        },
+        {
+            "name": "Unsafe 14 (CTVD): Unchecked low-level .call() return value",
+            "expected_safe": False,
+            "v1": oz_v1,
+            "v2": """pragma solidity ^0.8.20;
+contract VaultV2_UncheckedCall is Initializable, OwnableUpgradeable {
+    uint256 public totalDeposits;
+    mapping(address => uint256) public balances;
+    bool public paused;
+    uint256[47] private __gap;
+    constructor() { _disableInitializers(); }
+    function initialize(address _owner) external initializer { __Ownable_init(_owner); }
+    function deposit() external payable { totalDeposits += msg.value; }
+    function setPaused(bool _p) external onlyOwner { paused = _p; }
+    function notify(address target, bytes calldata data) external onlyOwner {
+        target.call(data);
+    }
+}""",
+        },
     ]
 
     # Note: In Safe 3, uint128 (16B) + address (20B) = 36B > 32B, so admin is Slot 1!
@@ -381,8 +509,8 @@ contract PackBadV2 is Initializable {
 
         print(
             f"  [{verdict:22s}] {c['name']} | "
-            f"safe={res['is_safe']} score={res['risk_score']} "
-            f"(S:{res['storage_safe']} A:{res['abi_safe']} I:{res['init_safe']} AC:{res['access_safe']})"
+            f"decision={res['decision']} score={res['risk_score']} "
+            f"(S:{res['storage_safe']} A:{res['abi_safe']} I:{res['init_safe']} AC:{res['access_safe']} CTVD:{res['ctvd_safe']})"
         )
 
     total = len(cases)
@@ -441,11 +569,29 @@ contract DemoV2 is Initializable, OwnableUpgradeable {
     assert r_verify.status_code == 200
     body = r_verify.json()
     assert body["is_safe"] is True
+    assert body["decision"] == "PASS"
     assert body["risk_score"] == 0
     assert body["verification_data"]["storage"]["is_safe"] is True
     assert body["verification_data"]["abi"]["is_safe"] is True
+    assert body["verification_data"]["ctvd"]["is_safe"] is True
+    assert body["verification_data"]["proxy_relationship"]["is_safe"] is True
     assert body["verification_data"]["initializers"]["reinitializer_version"] == 2
     pid = body["proposal_id"]
+
+    # Check WARNING decision (pragma compiler version differs cleanly)
+    warn_v2 = safe_v2.replace("pragma solidity ^0.8.20;", "pragma solidity ^0.8.24;")
+    r_warn = client.post("/api/contracts/verify-upgrade", json={
+        "title": "Integration Warning Upgrade",
+        "proxy_address": "0x71C7656A2ab8912eF01231a4091A8095C233410",
+        "v1_contract_name": "DemoV1.sol",
+        "v2_contract_name": "DemoWarnV2.sol",
+        "v1_code": safe_v1,
+        "v2_code": warn_v2,
+        "parse_from_source": True,
+    })
+    assert r_warn.status_code == 200
+    assert r_warn.json()["decision"] == "WARNING"
+    assert r_warn.json()["verification_data"]["verdict"] == "WARNING_REVIEW_REQUIRED"
 
     # Sign 1 & Sign 2
     r_s1 = client.post("/api/contracts/governance/sign", json={
@@ -500,11 +646,29 @@ contract DemoBadV2 {
         "signature": "0xsig1",
     })
     assert r_bad_sign.status_code == 400
-    print("  [PASS] All FastAPI verification + governance endpoints validated.")
+
+    # Verify persistent DB proposals list & stats endpoint
+    r_list = client.get("/api/contracts/proposals")
+    assert r_list.status_code == 200
+    assert len(r_list.json()) >= 3
+
+    r_stats = client.get("/api/contracts/stats")
+    assert r_stats.status_code == 200
+    st = r_stats.json()
+    assert st["total_upgrades"] >= 3
+    assert st["executed"] >= 1
+    assert st["blocked"] >= 1
+    print(f"  [PASS] All FastAPI verification + DB persistence + stats endpoints validated ({st}).")
 
 
 if __name__ == "__main__":
-    test_keccak_selector_accuracy()
-    test_classification_accuracy()
-    test_api_integration()
-    print("\nALL BENCHMARKS & INTEGRATION TESTS PASSED!")
+    try:
+        test_keccak_selector_accuracy()
+        test_classification_accuracy()
+        test_api_integration()
+        print("\nALL BENCHMARKS & INTEGRATION TESTS PASSED!")
+    finally:
+        from database.session import engine
+        engine.dispose()
+        if os.path.exists("test_bench.db"):
+            os.remove("test_bench.db")

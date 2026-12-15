@@ -8,7 +8,7 @@ interface DocumentationModalProps {
 }
 
 export default function DocumentationModal({ isOpen, onClose }: DocumentationModalProps) {
-  const [docTab, setDocTab] = useState<"OVERVIEW" | "STORAGE" | "ABI" | "TIMELOCK">("OVERVIEW");
+  const [docTab, setDocTab] = useState<"OVERVIEW" | "STORAGE" | "ABI" | "CTVD" | "TIMELOCK">("OVERVIEW");
 
   if (!isOpen) return null;
 
@@ -42,13 +42,13 @@ export default function DocumentationModal({ isOpen, onClose }: DocumentationMod
         </div>
 
         {/* Doc Sub-tabs */}
-        <div className="flex space-x-2 border-b border-slate-800/80 pb-2 shrink-0">
-          {(["OVERVIEW", "STORAGE", "ABI", "TIMELOCK"] as const).map((t) => (
+        <div className="flex space-x-2 border-b border-slate-800/80 pb-2 shrink-0 overflow-x-auto">
+          {(["OVERVIEW", "STORAGE", "ABI", "CTVD", "TIMELOCK"] as const).map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => setDocTab(t)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                 docTab === t
                   ? "bg-blue-600/20 text-blue-400 border border-blue-500/40"
                   : "text-slate-400 hover:text-slate-200"
@@ -57,7 +57,8 @@ export default function DocumentationModal({ isOpen, onClose }: DocumentationMod
               {t === "OVERVIEW" && "Architecture Overview"}
               {t === "STORAGE" && "Storage Layout Rules"}
               {t === "ABI" && "ABI & 4-Byte Selectors"}
-              {t === "TIMELOCK" && "Timelock Enforcement"}
+              {t === "CTVD" && "CTVD + Slither Engine"}
+              {t === "TIMELOCK" && "Timelock & Decision"}
             </button>
           ))}
         </div>
@@ -109,6 +110,23 @@ export default function DocumentationModal({ isOpen, onClose }: DocumentationMod
               <p>
                 Function calls are routed using the first 4 bytes of `keccak256("funcName(types)")`. If a function is removed or parameters change in V2, existing integrations will fail silently or revert.
               </p>
+            </div>
+          )}
+
+          {docTab === "CTVD" && (
+            <div className="space-y-3">
+              <h4 className="font-bold text-sm text-slate-100">CTVD Graph Vulnerability Detection & Slither</h4>
+              <p>
+                The CTVD (Contract Transition &amp; Vulnerability Detection) engine builds a Control-Flow and Data-Flow Transition Graph over V1 and V2 functions, state variables, external call sinks, and authorization guards.
+              </p>
+              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                <div className="font-bold text-cyan-400">Graph Detectors &amp; 3-Way Decision:</div>
+                <ul className="list-disc list-inside space-y-1.5 text-slate-300">
+                  <li><strong>Reentrancy CEI Graph:</strong> Flags external calls preceding state variable writes without <code>nonReentrant</code>.</li>
+                  <li><strong>Dangerous Sinks:</strong> Detects arbitrary <code>delegatecall</code>, <code>selfdestruct</code>, <code>tx.origin</code> auth, and unchecked <code>.call()</code> returns.</li>
+                  <li><strong>PASS / WARNING / BLOCK:</strong> Critical failures produce <strong>BLOCK</strong>; non-critical compiler/transition advisories produce <strong>WARNING</strong>; clean upgrades produce <strong>PASS</strong>.</li>
+                </ul>
+              </div>
             </div>
           )}
 

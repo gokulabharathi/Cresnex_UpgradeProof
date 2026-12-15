@@ -6,21 +6,33 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   backendOnline: boolean;
+  apiUrl: string;
+  verifyOnchain: boolean;
+  onSaveSettings?: (settings: { apiUrl: string; verifyOnchain: boolean; timelockHours: number }) => void;
 }
 
-export default function SettingsModal({ isOpen, onClose, backendOnline }: SettingsModalProps) {
+export default function SettingsModal({
+  isOpen,
+  onClose,
+  backendOnline,
+  apiUrl: initialApiUrl,
+  verifyOnchain: initialVerifyOnchain,
+  onSaveSettings
+}: SettingsModalProps) {
   const [activeCategory, setActiveCategory] = useState<"NETWORK" | "SECURITY" | "GOVERNANCE" | "WEBHOOKS" | "APPEARANCE">("NETWORK");
 
   // State values for configurations
-  const [rpcUrl, setRpcUrl] = useState("https://eth-sepolia.g.alchemy.com/v2/demo");
+  const [rpcUrl, setRpcUrl] = useState("https://ethereum-sepolia-rpc.publicnode.com");
   const [backupRpcUrl, setBackupRpcUrl] = useState("https://rpc.sepolia.org");
   const [chainId, setChainId] = useState("11155111");
   const [confirmations, setConfirmations] = useState("2");
 
-  const [apiUrl, setApiUrl] = useState("http://localhost:8000");
+  const [apiUrl, setApiUrl] = useState(initialApiUrl);
   const [autoVerify, setAutoVerify] = useState(true);
+  const [verifyOnchain, setVerifyOnchain] = useState(initialVerifyOnchain);
   const [fuzzRuns, setFuzzRuns] = useState("10000");
   const [strictGapCheck, setStrictGapCheck] = useState(true);
+  const [pingStatus, setPingStatus] = useState<string | null>(null);
 
   const [timelockHours, setTimelockHours] = useState("48");
   const [quorum, setQuorum] = useState("2 of 3");
@@ -35,12 +47,38 @@ export default function SettingsModal({ isOpen, onClose, backendOnline }: Settin
 
   if (!isOpen) return null;
 
+  const handleTestApi = async () => {
+    setPingStatus("Checking...");
+    try {
+      const res = await fetch(`${apiUrl.replace(/\/$/, "")}/`);
+      if (res.ok) {
+        const data = await res.json();
+        setPingStatus(`Connected (${data.service || "ONLINE"})`);
+      } else {
+        setPingStatus(`HTTP ${res.status}`);
+      }
+    } catch {
+      setPingStatus("Unreachable");
+    }
+  };
+
   const handleSave = () => {
+    const cleanedUrl = apiUrl.trim().replace(/\/$/, "") || "http://localhost:8000";
+    const parsedHours = Math.max(1, parseInt(timelockHours, 10) || 48);
+    try {
+      localStorage.setItem(
+        "cresnex_settings",
+        JSON.stringify({ apiUrl: cleanedUrl, verifyOnchain, timelockHours: parsedHours })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+    onSaveSettings?.({ apiUrl: cleanedUrl, verifyOnchain, timelockHours: parsedHours });
     setSavedSuccess(true);
     setTimeout(() => {
       setSavedSuccess(false);
       onClose();
-    }, 1200);
+    }, 900);
   };
 
   const categories = [
@@ -166,11 +204,34 @@ export default function SettingsModal({ isOpen, onClose, backendOnline }: Settin
                         {backendOnline ? "● API Online" : "● Offline Simulation"}
                       </span>
                     </label>
+                    <div className="flex items-center space-x-2">
+                      <input
+                        type="text"
+                        value={apiUrl}
+                        onChange={(e) => setApiUrl(e.target.value)}
+                        className="flex-1 bg-[#090d16] border border-slate-800 rounded-xl px-3 py-2 text-slate-200 font-mono outline-none focus:border-blue-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleTestApi}
+                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold whitespace-nowrap"
+                      >
+                        Test Ping
+                      </button>
+                    </div>
+                    {pingStatus && <p className="text-[11px] text-cyan-400 font-mono">{pingStatus}</p>}
+                  </div>
+
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                    <div>
+                      <div className="font-bold text-slate-200">Verify ERC-1967 Slot On-Chain via RPC</div>
+                      <div className="text-[11px] text-slate-400">Query live implementation slot 0x360894a1... against V1 address</div>
+                    </div>
                     <input
-                      type="text"
-                      value={apiUrl}
-                      onChange={(e) => setApiUrl(e.target.value)}
-                      className="w-full bg-[#090d16] border border-slate-800 rounded-xl px-3 py-2 text-slate-200 font-mono outline-none focus:border-blue-500"
+                      type="checkbox"
+                      checked={verifyOnchain}
+                      onChange={(e) => setVerifyOnchain(e.target.checked)}
+                      className="h-4 w-4 rounded bg-slate-800 border-slate-700 text-blue-600 focus:ring-0"
                     />
                   </div>
 

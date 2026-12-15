@@ -54,11 +54,13 @@ class FoundrySecurityRunner:
         abi_res = vr.get("abi_compatibility", {})
         init_res = vr.get("initializers", {})
         access_res = vr.get("access_control", {})
+        ctvd_res = vr.get("ctvd", {})
 
         storage_safe = storage_res.get("is_safe", True)
         abi_safe = abi_res.get("is_safe", True)
         init_safe = init_res.get("is_safe", True)
         access_safe = access_res.get("is_safe", True)
+        ctvd_safe = ctvd_res.get("is_safe", True)
 
         storage_detail = None
         if not storage_safe:
@@ -81,9 +83,11 @@ class FoundrySecurityRunner:
             dropped = access_res.get("dropped_protection", [])
             access_detail = f"FAIL: {dropped[0].get('issue', 'Access control violated')}" if dropped else "FAIL: Access control dropped"
 
-        fuzz_passed = storage_safe and abi_safe
+        fuzz_passed = storage_safe and abi_safe and ctvd_safe
         fuzz_detail = None if fuzz_passed else (
-            "FAIL: ABI selector mismatch on caller simulation"
+            "FAIL: CTVD critical vulnerability path triggered under behavioral call"
+            if not ctvd_safe and storage_safe and abi_safe
+            else "FAIL: ABI selector mismatch on caller simulation"
             if not abi_safe and storage_safe
             else "FAIL: Fuzzing detected state slot corruption"
         )

@@ -24,7 +24,21 @@ export default function AuditReportModal({
     window.print();
   };
 
+  const handleDownloadJson = () => {
+    if (!verificationResult) return;
+    const blob = new Blob([JSON.stringify(verificationResult, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cresnex_audit_report_${proxyAddress.slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const isSafe = verificationResult?.is_safe ?? false;
+  const decision = verificationResult?.decision || (isSafe ? "PASS" : "BLOCK");
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
@@ -42,6 +56,15 @@ export default function AuditReportModal({
           </div>
 
           <div className="flex items-center space-x-2">
+            {verificationResult && (
+              <button
+                type="button"
+                onClick={handleDownloadJson}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all"
+              >
+                ⬇ Download JSON
+              </button>
+            )}
             <button
               type="button"
               onClick={handlePrint}
@@ -86,18 +109,26 @@ export default function AuditReportModal({
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">8-Point Safety Verification Matrix:</h4>
             <div className="border border-slate-800 rounded-xl overflow-hidden text-xs">
               {[
-                { name: "1. Storage Slot Layout Diff", status: verificationResult?.storage.is_safe ? "PASS" : "FAIL" },
-                { name: "2. ABI & 4-Byte Selectors", status: verificationResult?.abi.is_safe ? "PASS" : "FAIL" },
-                { name: "3. Initializers & Reinitializers", status: verificationResult?.initializers.is_safe ? "PASS" : "FAIL" },
-                { name: "4. Access Control Modifiers", status: verificationResult?.access_control.is_safe ? "PASS" : "FAIL" },
-                { name: "5. Bytecode & Metadata Hash", status: verificationResult ? "PASS" : "PENDING" },
-                { name: "6. Automated Foundry Suite", status: verificationResult?.foundry.passed ? "PASS" : "FAIL" },
-                { name: "7. Upgrade Safety Manifest", status: verificationResult?.is_safe ? "PASS" : "FAIL" },
-                { name: "8. Governance Gate", status: "READY" }
+                { name: "1. Proxy Relationship Validation", status: verificationResult?.proxy_relationship ? (verificationResult.proxy_relationship.is_safe ? "PASS" : "FAIL") : (verificationResult ? "PASS" : "PENDING") },
+                { name: "2. Storage Slot Layout Diff", status: verificationResult?.storage.is_safe ? "PASS" : "FAIL" },
+                { name: "3. ABI & 4-Byte Selectors", status: verificationResult?.abi.is_safe ? "PASS" : "FAIL" },
+                { name: "4. Initializers & Access Control", status: verificationResult?.initializers.is_safe && verificationResult?.access_control.is_safe ? "PASS" : "FAIL" },
+                { name: "5. CTVD Graph + Slither Scan", status: verificationResult?.ctvd ? (verificationResult.ctvd.is_safe ? "PASS" : "FAIL") : (verificationResult ? "PASS" : "PENDING") },
+                { name: "6. Behavioural & Foundry Suite", status: verificationResult?.foundry.passed ? "PASS" : "FAIL" },
+                { name: "7. Safety Evidence Manifest", status: verificationResult?.is_safe ? "PASS" : "FAIL" },
+                { name: "8. Upgrade Decision Gate", status: verificationResult ? decision : "PENDING" }
               ].map((item, idx) => (
                 <div key={idx} className="flex items-center justify-between px-4 py-2.5 bg-slate-900/40 border-b border-slate-800/60 last:border-0">
                   <span className="font-semibold">{item.name}</span>
-                  <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${item.status === "PASS" || item.status === "READY" ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400"}`}>
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                      item.status === "PASS" || item.status === "READY"
+                        ? "bg-emerald-500/20 text-emerald-400"
+                        : item.status === "WARNING" || item.status === "PENDING"
+                        ? "bg-amber-500/20 text-amber-400"
+                        : "bg-rose-500/20 text-rose-400"
+                    }`}
+                  >
                     {item.status}
                   </span>
                 </div>

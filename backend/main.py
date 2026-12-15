@@ -1,6 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from database.session import init_db
 from routers.contracts import router as contracts_router
+
+init_db()
 
 app = FastAPI(
     title="Cresnex UpgradeProof API Engine",
@@ -25,14 +28,14 @@ def read_root():
         "service": "Cresnex UpgradeProof",
         "status": "ONLINE",
         "modules": [
-            "Storage Layout Comparison Engine",
-            "ABI & Selector Compatibility Inspector",
-            "Initializer & Reinitializer Guard Check",
-            "Access Control Modifier Diff Inspector",
-            "Bytecode & Metadata Hash Verifier",
-            "Automated Foundry Test Automation Service",
-            "Cryptographic Upgrade Safety Manifest Generator",
-            "Multi-Party Approval & Timelock Governance Controller"
+            "1. Smart Contract Input Module",
+            "2. Proxy Relationship Validation Module",
+            "3. Storage Layout and ABI Compatibility Module",
+            "4. Initializer and Access-Control Validation Module",
+            "5. Vulnerability Detection Module (CTVD + Slither)",
+            "6. Behavioural Testing Module",
+            "7. Safety Evidence Manifest and Governance Module",
+            "8. Upgrade Decision and Execution Module (PASS / WARNING / BLOCK)"
         ]
     }
 

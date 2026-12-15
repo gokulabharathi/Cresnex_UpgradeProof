@@ -73,16 +73,30 @@ export default function VerificationOverview({
         : "Unchecked"
     },
     {
-      id: "MANIFEST" as TabType,
-      title: "5. Bytecode & Metadata Hash Comparison",
-      desc: "Validates compiled bytecode hash, compiler solc version, and metadata differences.",
-      status: verificationResult ? "PASS" : "PENDING",
-      badgeText: verificationResult ? "Bytecode Verified" : "Unchecked"
+      id: "CTVD" as TabType,
+      title: "5. CTVD Graph + Slither Vulnerability Scan",
+      desc: "Control-flow & state-transition graph checks (reentrancy CEI, delegatecall, tx.origin, Proxy link).",
+      status: !verificationResult
+        ? "PENDING"
+        : verificationResult?.ctvd
+        ? verificationResult.ctvd.is_safe && (verificationResult?.proxy_relationship?.is_safe ?? true)
+          ? "PASS"
+          : "FAIL"
+        : verificationResult.is_safe
+        ? "PASS"
+        : "FAIL",
+      badgeText: verificationResult?.ctvd
+        ? verificationResult.ctvd.is_safe
+          ? `${verificationResult.ctvd.graph_stats.v2_nodes} Graph Nodes Clean`
+          : `${verificationResult.ctvd.critical_count + verificationResult.ctvd.high_count} Vuln(s) Detected`
+        : verificationResult
+        ? "Graph Verified"
+        : "Unchecked"
     },
     {
       id: "FOUNDRY" as TabType,
-      title: "6. Automated Foundry Fuzzing Suite",
-      desc: "Executes invariant storage fuzzing and differential execution tests via Forge runner.",
+      title: "6. Behavioural & Foundry Fuzzing Suite",
+      desc: "Executes state preservation, authorization & differential invariant tests.",
       status: !verificationResult ? "PENDING" : verificationResult?.foundry?.passed ? "PASS" : "FAIL",
       badgeText: verificationResult
         ? verificationResult?.foundry?.passed
@@ -92,21 +106,35 @@ export default function VerificationOverview({
     },
     {
       id: "MANIFEST" as TabType,
-      title: "7. Upgrade Safety Manifest Generator",
-      desc: "Generates EIP-712 cryptographically signed certificate & IPFS CID payload.",
+      title: "7. Safety Evidence Manifest Generator",
+      desc: "Generates Keccak-256 hashed evidence record & IPFS CID payload.",
       status: !verificationResult ? "PENDING" : verificationResult?.is_safe ? "PASS" : "FAIL",
       badgeText: verificationResult
         ? verificationResult?.is_safe
-          ? "IPFS Ready"
-          : "Generation Blocked"
+          ? "Manifest Hashed"
+          : "Blocked (Unsafe)"
         : "Unchecked"
     },
     {
       id: "GOVERNANCE" as TabType,
-      title: "8. Governance Gate & Timelock Enforcement",
-      desc: "Enforces threshold multi-sig signatures and mandatory 48h cool-off timelock window.",
-      status: timelockStatus === "UPGRADE_EXECUTED" ? "EXECUTED" : timelockStatus === "TIMELOCK_SCHEDULED" ? "SCHEDULED" : "READY",
-      badgeText: timelockStatus === "UPGRADE_EXECUTED" ? "Executed On-Chain" : timelockStatus === "TIMELOCK_SCHEDULED" ? "Locked in Timelock" : "Quorum Ready"
+      title: "8. Decision Gate & Timelock Enforcement",
+      desc: "Evaluates PASS / WARNING / BLOCK decision and enforces multi-sig & timelock.",
+      status:
+        timelockStatus === "UPGRADE_EXECUTED"
+          ? "EXECUTED"
+          : timelockStatus === "TIMELOCK_SCHEDULED"
+          ? "SCHEDULED"
+          : verificationResult?.decision === "BLOCK"
+          ? "FAIL"
+          : "PASS",
+      badgeText:
+        timelockStatus === "UPGRADE_EXECUTED"
+          ? "Executed On-Chain"
+          : timelockStatus === "TIMELOCK_SCHEDULED"
+          ? "Locked in Timelock"
+          : verificationResult?.decision
+          ? `Decision: ${verificationResult.decision}`
+          : "Quorum Ready"
     }
   ];
 
@@ -197,18 +225,22 @@ export default function VerificationOverview({
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-3">
                   <h3 className="text-xl md:text-2xl font-extrabold text-white">
-                    {verificationResult.is_safe
-                      ? "VERIFIED SAFE PROXY UPGRADE"
-                      : "CRITICAL UPGRADE RISK DETECTED"}
+                    {verificationResult.decision === "WARNING"
+                      ? "WARNING: REVIEW REQUIRED BEFORE UPGRADE"
+                      : verificationResult.is_safe
+                      ? "DECISION: PASS — VERIFIED SAFE UPGRADE"
+                      : "DECISION: BLOCK — CRITICAL UPGRADE RISK"}
                   </h3>
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                      verificationResult.is_safe
+                      verificationResult.decision === "WARNING"
+                        ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                        : verificationResult.is_safe
                         ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
                         : "bg-rose-500/20 text-rose-300 border-rose-500/40"
                     }`}
                   >
-                    Risk Score: {verificationResult.risk_score ?? 0} / 100
+                    Decision: {verificationResult.decision || (verificationResult.is_safe ? "PASS" : "BLOCK")} • Risk: {verificationResult.risk_score ?? 0} / 100
                   </span>
                 </div>
                 <p className="text-xs md:text-sm text-slate-300">

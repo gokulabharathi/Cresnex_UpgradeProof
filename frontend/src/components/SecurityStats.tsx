@@ -2,11 +2,23 @@
 
 import React from "react";
 
-export default function SecurityStats() {
+interface SecurityStatsProps {
+  totalUpgrades: number;
+  executedCount: number;
+  blockedCount: number;
+  pendingCount: number;
+}
+
+export default function SecurityStats({
+  totalUpgrades,
+  executedCount,
+  blockedCount,
+  pendingCount
+}: SecurityStatsProps) {
   const stats = [
     {
-      value: "18",
-      label: "Total Upgrades",
+      value: String(totalUpgrades),
+      label: "Total Upgrades Analyzed",
       icon: (
         <svg className="w-5 h-5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -15,8 +27,8 @@ export default function SecurityStats() {
       bg: "bg-blue-600/10 border-blue-500/20"
     },
     {
-      value: "13",
-      label: "Successfully Executed",
+      value: String(executedCount),
+      label: "Passed / Executed",
       icon: (
         <svg className="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -25,7 +37,7 @@ export default function SecurityStats() {
       bg: "bg-emerald-600/10 border-emerald-500/20"
     },
     {
-      value: "4",
+      value: String(blockedCount),
       label: "Blocked (Unsafe)",
       icon: (
         <svg className="w-5 h-5 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -35,8 +47,8 @@ export default function SecurityStats() {
       bg: "bg-rose-600/10 border-rose-500/20"
     },
     {
-      value: "1",
-      label: "Pending Approval",
+      value: String(pendingCount),
+      label: "Pending / Warning",
       icon: (
         <svg className="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -78,7 +90,7 @@ export default function SecurityStats() {
         <span className="text-2xl text-blue-400 font-serif leading-none">“</span>
         <div className="space-y-1">
           <p className="text-xs italic text-slate-300">
-            Security is not a feature, it's a foundation.
+            Security is not a feature, it&apos;s a foundation.
           </p>
           <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
             — Cresnex UpgradeProof

@@ -19,7 +19,7 @@ class UpgradeSafetyAnalyzer:
         r'^(?:only[A-Z_].*|auth|requiresAuth|restricted|governance|adminOnly)$'
     )
     SENSITIVE_FN_PATTERN = re.compile(
-        r'^(?:set[A-Z_]|update[A-Z_]|change[A-Z_]|pause|unpause|mint|burn|upgrade|withdraw|sweep|emergency|grant|revoke|transferOwnership|renounceOwnership|reinitialize)'
+        r'^(?:set[A-Z_]|update[A-Z_]|change[A-Z_]|pause|unpause|mint|burn|upgrade|withdraw(?:All|Funds|Treasury|Fees|Admin|ETH|Tokens)|sweep|emergency|grant|revoke|transferOwnership|renounceOwnership|reinitialize)'
     )
 
     @staticmethod

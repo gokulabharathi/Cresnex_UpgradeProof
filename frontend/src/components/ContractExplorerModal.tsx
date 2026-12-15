@@ -2,20 +2,30 @@
 
 import React, { useState } from "react";
 
+interface ExplorerContract {
+  name: string;
+  proxy: string;
+  implV1: string;
+  implV2: string;
+  type: string;
+  network: string;
+  status: string;
+}
+
 interface ContractExplorerModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSelectProxy: (address: string) => void;
+  onSelectContract: (contract: { proxy: string; v1: string; v2: string; network: string }) => void;
 }
 
 export default function ContractExplorerModal({
   isOpen,
   onClose,
-  onSelectProxy
+  onSelectContract
 }: ContractExplorerModalProps) {
   const [searchTerm, setSearchTerm] = useState("");
 
-  const contractsList = [
+  const contractsList: ExplorerContract[] = [
     {
       name: "CresnexVault Proxy",
       proxy: "0x71C7656A2ab8912eF01231a4091A8095C233410",
@@ -123,7 +133,12 @@ export default function ContractExplorerModal({
               <button
                 type="button"
                 onClick={() => {
-                  onSelectProxy(contract.proxy);
+                  onSelectContract({
+                    proxy: contract.proxy,
+                    v1: contract.implV1,
+                    v2: contract.implV2,
+                    network: contract.network
+                  });
                   onClose();
                 }}
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-600/20 transition-all shrink-0"

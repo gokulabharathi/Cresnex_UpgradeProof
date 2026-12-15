@@ -5,6 +5,7 @@ export type TabType =
   | "STORAGE" 
   | "ABI" 
   | "INITIALIZER" 
+  | "CTVD"
   | "FOUNDRY" 
   | "MANIFEST" 
   | "GOVERNANCE";
@@ -78,19 +79,94 @@ export interface FoundryTestResult {
   logs: Array<{ name: string; passed: boolean; gas: number; details?: string }>;
 }
 
+export interface ProxyRelationshipResult {
+  is_safe: boolean;
+  network: string;
+  proxy_type: string;
+  erc1967_slot: string;
+  proxy_address: string;
+  v1_address: string;
+  v2_address: string;
+  onchain_verified: boolean;
+  onchain_implementation?: string | null;
+  relationship_status: string;
+  issues: string[];
+  warnings: string[];
+}
+
+export interface CtvdFinding {
+  id: string;
+  detector: string;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | string;
+  function: string;
+  title: string;
+  description: string;
+  recommendation: string;
+}
+
+export interface CtvdResult {
+  is_safe: boolean;
+  engine: string;
+  slither_available: boolean;
+  slither_executed: boolean;
+  slither_summary: string;
+  critical_count: number;
+  high_count: number;
+  medium_count: number;
+  findings: CtvdFinding[];
+  transition_diff: {
+    added_functions: string[];
+    removed_functions: string[];
+    preserved_functions: string[];
+  };
+  graph_stats: {
+    v1_nodes: number;
+    v1_edges: number;
+    v2_nodes: number;
+    v2_edges: number;
+    call_edges: number;
+    state_write_edges: number;
+    guard_edges: number;
+  };
+  graph_nodes?: Array<{ id: string; label: string; kind: string; visibility?: string; protected?: boolean; slot?: string; type?: string }>;
+  graph_edges?: Array<{ source: string; target: string; type: string }>;
+}
+
 export interface VerificationData {
   is_safe: boolean;
+  decision?: "PASS" | "WARNING" | "BLOCK";
   risk_score: number;
   verdict: "VERIFIED_SAFE" | "REJECTED_UNSAFE" | "WARNING_REVIEW_REQUIRED";
+  warning_reasons?: string[];
+  proxy_relationship?: ProxyRelationshipResult;
   storage: StorageDiffResult;
   abi: ABICompatibilityResult;
   initializers: InitializerResult;
   access_control: AccessControlResult;
+  ctvd?: CtvdResult;
   bytecode: BytecodeResult;
   foundry: FoundryTestResult;
   manifest_hash: string;
   ipfs_hash: string;
   timestamp: string;
+}
+
+export interface LiveProposalItem {
+  id: string;
+  title: string;
+  network: string;
+  proxy_address: string;
+  v1_address: string;
+  v2_address: string;
+  v1_contract_name: string;
+  v2_contract_name: string;
+  decision: "PASS" | "WARNING" | "BLOCK" | string;
+  status: string;
+  risk_score: number;
+  created_at: string;
+  verification_data?: VerificationData | null;
+  signatures?: Array<{ signer_address: string; signature: string; signed_at: string }>;
+  timelock_status?: string;
 }
 
 export interface SignerState {
