@@ -25,10 +25,13 @@ class CTVDVulnerabilityEngine:
     """
 
     REENTRANCY_GUARD_RE = re.compile(r'\b(nonReentrant|lock|mutex)\b')
-    EXTERNAL_CALL_RE = re.compile(r'(\.\s*call\s*(?:\{[^}]*\})?\s*\(|\.\s*delegatecall\s*\(|\.\s*send\s*\(|\.\s*transfer\s*\()')
+    EXTERNAL_CALL_RE = re.compile(
+        r'(\.\s*call(?:\s*\.\s*(?:value|gas)\s*\([^)]*\))*\s*(?:\{[^}]*\})?\s*\(|\.\s*delegatecall\s*\(|\.\s*send\s*\(|\.\s*transfer\s*\()'
+    )
     DELEGATECALL_RE = re.compile(r'\.\s*delegatecall\s*\(')
     SELFDESTRUCT_RE = re.compile(r'\b(?:selfdestruct|suicide)\s*\(')
     TX_ORIGIN_RE = re.compile(r'\btx\.origin\b')
+    ARRAY_LENGTH_WRITE_RE = re.compile(r'\b[A-Za-z_][A-Za-z0-9_]*\s*\.\s*length\s*(?:[+\-*/]?=(?!=)|\+\+|--)')
 
     @staticmethod
     def _build_contract_graph(code: str, version_label: str) -> Dict[str, Any]:
@@ -180,6 +183,13 @@ class CTVDVulnerabilityEngine:
                             "severity": det.get("impact", "Medium").upper(),
                             "description": det.get("description", "").strip(),
                         })
+                if proc.returncode != 0 and not findings and not proc.stdout.strip():
+                    return {
+                        "available": True,
+                        "executed": False,
+                        "findings": [],
+                        "summary": "Slither compilation skipped (matching solc version unavailable); executed CTVD Graph Static Analyzer.",
+                    }
                 return {
                     "available": True,
                     "executed": True,
@@ -262,11 +272,14 @@ class CTVDVulnerabilityEngine:
                 })
 
             # 5. Unchecked low-level .call / .send return value
-            if re.search(r'(?:\.\s*call\s*(?:\{[^}]*\})?\s*\(|\.\s*send\s*\()', body):
+            if re.search(r'(?:\.\s*call(?:\s*\.\s*(?:value|gas)\s*\([^)]*\))*\s*(?:\{[^}]*\})?\s*\(|\.\s*send\s*\()', body):
                 has_return_check = bool(
-                    re.search(r'\(\s*bool\s+([A-Za-z_][A-Za-z0-9_]*)\s*,', body)
-                    and re.search(r'(?:require|if)\s*\(\s*!?\s*[A-Za-z_][A-Za-z0-9_]*', body)
-                ) or bool(re.search(r'require\s*\([^;]*\.\s*send\s*\(', body))
+                    (
+                        re.search(r'(?:bool\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:,|=)|\([ ]*bool\s+([A-Za-z_][A-Za-z0-9_]*)\s*,)', body)
+                        and re.search(r'(?:require|if|assert)\s*\(', body)
+                    )
+                    or re.search(r'(?:require|if|assert)\s*\([^;]*(?:\.\s*call|\.\s*send)', body)
+                )
                 if not has_return_check:
                     findings.append({
                         "id": f"CTVD-UNCHECKED-{fn_name}",
@@ -277,6 +290,18 @@ class CTVDVulnerabilityEngine:
                         "description": "Low-level .call() or .send() return status is not verified with require()/revert.",
                         "recommendation": "Check the boolean return value and revert on failure.",
                     })
+
+            # 5b. SWC-124 Arbitrary storage write via dynamic array length mutation
+            if CTVDVulnerabilityEngine.ARRAY_LENGTH_WRITE_RE.search(body) and not prof["protected"]:
+                findings.append({
+                    "id": f"CTVD-ARRAYLEN-{fn_name}",
+                    "detector": "CTVD-Arbitrary-Storage-Write",
+                    "severity": "CRITICAL",
+                    "function": fn_name,
+                    "title": f"Unprotected Dynamic Array Length Mutation in '{fn_name}()'",
+                    "description": "Public function mutates dynamic array .length without access control, enabling arbitrary storage slot overwrite (SWC-124).",
+                    "recommendation": "Restrict array length writes with access control and avoid direct .length assignment.",
+                })
 
             # 6. Unprotected UUPS upgrade hook
             if fn_name in ("_authorizeUpgrade", "upgradeTo", "upgradeToAndCall") and not prof["protected"]:

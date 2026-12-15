@@ -280,7 +280,7 @@ class UpgradeSafetyAnalyzer:
         v2_ctor = v2_meta.get("constructor")
 
         v1_had_disable = bool(v1_ctor and "_disableInitializers" in v1_ctor["body"])
-        v1_used_oz = "Initializable" in v1_meta.get("bases", "") or "initializer" in v1_code
+        v2_is_abstract = bool(re.search(r'\babstract\s+contract\b', SoliditySourceParser.strip_comments(v2_code)))
 
         constructor_guarded = False
         if v2_ctor is not None:
@@ -300,8 +300,8 @@ class UpgradeSafetyAnalyzer:
                     "Constructor mutates state directly. In proxy implementations, constructor state is NOT persisted in proxy storage."
                 )
                 is_safe = False
-        elif v1_had_disable or v1_used_oz:
-            # V1 had OZ Initializable / _disableInitializers, but V2 dropped constructor guard
+        elif v1_had_disable and not v2_is_abstract:
+            # V1 had _disableInitializers(), but concrete V2 dropped constructor guard
             issues.append(
                 "V2 implementation omitted constructor _disableInitializers() lock that was present in V1."
             )
