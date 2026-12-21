@@ -160,34 +160,6 @@ export default function CustomCodeModal({
               />
             </div>
           </div>
-
-          {/* Fetch Verified Source from Sourcify */}
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <select
-              value={fetchTarget}
-              onChange={(e) => setFetchTarget(e.target.value as "V1" | "V2")}
-              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 font-bold"
-            >
-              <option value="V1">Load into V1</option>
-              <option value="V2">Load into V2</option>
-            </select>
-            <input
-              type="text"
-              value={fetchAddr}
-              onChange={(e) => setFetchAddr(e.target.value)}
-              placeholder={`Enter verified contract address on ${selectedNetwork} (0x...)`}
-              className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 outline-none focus:border-cyan-500"
-            />
-            <button
-              type="button"
-              onClick={handleFetchSourcify}
-              disabled={isFetching}
-              className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-xs font-bold disabled:opacity-50"
-            >
-              {isFetching ? "Fetching..." : "Fetch Sourcify Source"}
-            </button>
-          </div>
-          {fetchMsg && <p className="text-[11px] font-mono text-cyan-400">{fetchMsg}</p>}
         </div>
 
         {/* Footer */}

@@ -61,6 +61,7 @@ export default function Dashboard() {
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [verificationResult, setVerificationResult] = useState<VerificationData | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
   const [proposals, setProposals] = useState<LiveProposalItem[]>([]);
   const [stats, setStats] = useState<{ total_upgrades: number; executed: number; blocked: number; pending: number }>({
@@ -171,6 +172,7 @@ export default function Dashboard() {
     const effNet = overrideMeta?.network ?? selectedNetwork;
 
     setIsVerifying(true);
+    setApiError(null);
     setViewMode("ANALYSIS");
     setSignatures([]);
     setTimelockStatus("IDLE");
@@ -247,7 +249,17 @@ export default function Dashboard() {
       console.warn("Backend API error, falling back to local engine", e);
     }
 
-    // Fallback simulation delay when backend is offline
+    if (isCustom) {
+      setBackendOnline(false);
+      setVerificationResult(null);
+      setApiError(
+        `Could not reach the FastAPI Verification Engine at ${apiBase}. Custom Solidity parsing & CTVD analysis require the backend to be online (run "python main.py" locally or wait ~30s for Render to wake up and click Retry).`
+      );
+      setIsVerifying(false);
+      return;
+    }
+
+    // Fallback simulation delay when backend is offline for built-in presets
     setTimeout(() => {
       const fallbackResult = scenario === "SAFE" ? SAFE_VERIFICATION_RESULT : UNSAFE_VERIFICATION_RESULT;
       setVerificationResult(fallbackResult);
@@ -565,6 +577,23 @@ export default function Dashboard() {
                 );
               })}
             </div>
+
+            {/* Backend Offline Alert for Custom Code */}
+            {apiError && (
+              <div className="bg-amber-950/50 border border-amber-500/50 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200">
+                <div className="space-y-1">
+                  <span className="font-bold text-amber-300 block">⚠️ Backend Engine Unreachable</span>
+                  <span>{apiError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRunVerification()}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shrink-0"
+                >
+                  Retry Analysis
+                </button>
+              </div>
+            )}
 
             {/* Tab 1: Overview */}
             {activeAnalysisTab === "OVERVIEW" && (

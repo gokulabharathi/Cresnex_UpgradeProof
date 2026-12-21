@@ -250,7 +250,24 @@ contract CresnexVaultV2 is Initializable, OwnableUpgradeable {
 
     uint256[44] private __gap;
 
+    event Deposited(address indexed user, uint256 amount);
     event YieldRateUpdated(uint256 newRate);
+
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    function initialize(address _owner) external initializer {
+        __Ownable_init(_owner);
+    }
+
+    function deposit() external payable {
+        require(!isPaused, "Vault paused");
+        userBalances[msg.sender] += msg.value;
+        totalVaultDeposits += msg.value;
+        emit Deposited(msg.sender, msg.value);
+    }
 
     function reinitializeV2(uint256 _yieldRate, address _treasury) external reinitializer(2) onlyOwner {
         yieldRate = _yieldRate;
